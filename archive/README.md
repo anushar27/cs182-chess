@@ -21,6 +21,15 @@ The report explicitly identifies superseded capture-rule results. These files
 remain for the research decision trail; active commands live in `scripts/v2_*`
 and active protocol/configuration files live in `configs/`.
 
+## updated_research_v2/
+
+Earlier exploratory `chess_icl_v2` flat-module codebase, `scripts/v2_*`,
+`tests/test_v2_*`, `configs/`, `cluster/`, `README_V2.md`, and `pyproject.toml`
+from `origin/main` (`f171b72`, prior to merging `sebastian/research-pipeline`).
+Preserved for reference while the active v2 long-study codebase lives at top
+level under `chess_icl_v2/`, `scripts_v2/`, `tests_v2/`, `docs_v2/`,
+`runs_v2/`, and `README_v2.md`.
+
 Raw rollout traces, checkpoints and live experiment logs are not added to Git.
 Their authoritative status and hashes are documented in
 [ARTIFACT_STATUS.md](../docs/ARTIFACT_STATUS.md) and completed snapshots in
