@@ -1,5 +1,7 @@
 # Fixed-policy win/draw/loss research pipeline
 
+> **Merged Long-Training Study (`chess_icl_v2/` v2.0.0):** The full dual-track long-training study (`K ∈ {0,1,2,4,8,16}`, Qwen2.5-7B LoRA vs. Scratch-Qwen2, `slot0`–`slot9`, non-neural baselines, causal controls, and R=256 hierarchical cluster bootstrap) is documented in [`README_v2.md`](README_v2.md), [`runs_v2/long_study/RESULTS_SUMMARY.md`](runs_v2/long_study/RESULTS_SUMMARY.md), and [`docs_v2/`](docs_v2/). Its runnable scripts and test suite live under `scripts_v2/` and `tests_v2/`. The earlier exploratory `chess_icl_v2` v0.1.0 snapshot referenced below is preserved in [`archive/updated_research_v2/`](archive/updated_research_v2/).
+
 Predict empirical W/D/L probabilities for the **player to move**, under a fixed,
 versioned policy in an exact variant simulator. These probabilities do not estimate
 optimal or strong play. Full demonstration games plus the complete query state
