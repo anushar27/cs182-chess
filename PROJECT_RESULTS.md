@@ -176,7 +176,7 @@ The first four full-validation selectors completed the K≤8 selections. Their m
 | Scratch | 123 | 10,000 | 0.957929 | 0.105967 |
 | Scratch | 456 | 10,000 | 0.963105 | 0.109142 |
 
-The two K≤4 selection sweeps for each architecture evaluate all 20 candidates with K=0/1/2/4. The initial selectors exited without writing manifests, so the K≤4 selectors were relaunched with constrained compiler workers and remain active. Both Qwen K≤8 frozen test evaluations have completed; their aggregate is recorded below. K≤4 selected checkpoints, full test scoring, and the token-matched K≤4/K≤8 comparison remain outstanding. The Qwen manifests and evaluation files are under `/mnt/archive/cs182-chess-research/phase3/`.
+The two K≤4 selection sweeps for each architecture evaluate all 20 candidates with K=0/1/2/4. The initial selectors exited without writing manifests, so the sweeps were relaunched with constrained compiler workers. Scratch seed123 has completed selection (step 10,000; validation macro NLL 0.961748 and vector Brier 0.108218), and its frozen test evaluation is running. The other three K≤4 selector jobs remain active. Qwen K≤8 frozen test evaluations are complete and their aggregate is recorded below. Remaining K≤4 selections/test scores and token-matched K≤4/K≤8 comparison are pending. Artifacts are under `/mnt/archive/cs182-chess-research/phase3/`.
 
 Two P0 frozen test outputs have completed for **Scratch, K≤8**, seeds 123 and 456. Each covers all 1,773 test roots at each clean K, uses five draws and 1,000 root-cluster bootstrap replicates, and passes the determinism check (maximum repeated-prediction difference 0). Intervals below are family-bootstrap intervals for each one-seed run; they are not a multi-seed aggregate.
 
