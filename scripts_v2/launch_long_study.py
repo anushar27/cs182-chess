@@ -15,6 +15,7 @@ Manages the 14-job DAG (6 warmup parents + 8 main slots):
 Features:
   - Dynamic free-GPU discovery via ``nvidia-smi`` without disturbing unrelated processes
   - Immutable per-job ``run_manifest.json``
+  - Four episodes per microbatch and two microbatches per update by default
   - ``CUDA_VISIBLE_DEVICES=<gpu>``, ``HF_HUB_OFFLINE=1``, ``TRANSFORMERS_OFFLINE=1``
   - Heartbeat & exit-code monitoring with automatic ``--resume`` retry on recoverable failures
   - Atomic ``launcher_state.json`` tracking + ``--dry-run`` + ``--max-concurrent``
@@ -40,10 +41,14 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts_v2.train_long_study import (  # noqa: E402
+    DEFAULT_EPISODES_PER_UPDATE,
+    DEFAULT_LENGTH_BUCKET_MULTIPLE,
     DEFAULT_MAIN_MILESTONES,
+    DEFAULT_TRAIN_BATCH_SIZE,
     DEFAULT_WARMUP_MILESTONES,
     _is_valid_checkpoint_dir,
     atomic_write_json,
+    resolve_training_batching,
     utc_now_iso,
 )
 
@@ -77,14 +82,15 @@ class LongStudyJob:
     eval_interval: int
     ckpt_interval: int
     milestones: list[int]
-    grad_accum: int = 8
-    batch_size: int = 1
+    grad_accum: int = DEFAULT_EPISODES_PER_UPDATE // DEFAULT_TRAIN_BATCH_SIZE
+    batch_size: int = DEFAULT_TRAIN_BATCH_SIZE
     k_values: list[int] = field(default_factory=lambda: [0, 1, 2, 4])
     max_seq_len: int = 32768
     depends_on: list[str] = field(default_factory=list)
     init_weights_dir: Optional[Path] = None
     model_path: Optional[str] = None
     extra_args: list[str] = field(default_factory=list)
+    length_bucket_multiple: int = DEFAULT_LENGTH_BUCKET_MULTIPLE
 
     def build_cmd(self, *, resume: bool = False) -> list[str]:
         """Build the ``train_long_study.py`` command for this job."""
@@ -113,6 +119,8 @@ class LongStudyJob:
             str(self.batch_size),
             "--grad-accum",
             str(self.grad_accum),
+            "--length-bucket-multiple",
+            str(self.length_bucket_multiple),
             "--max-seq-len",
             str(self.max_seq_len),
             "--gpu",
@@ -150,6 +158,7 @@ class LongStudyJob:
             "milestones": list(self.milestones),
             "batch_size": self.batch_size,
             "grad_accum": self.grad_accum,
+            "length_bucket_multiple": self.length_bucket_multiple,
             "k_values": list(self.k_values),
             "max_seq_len": self.max_seq_len,
             "model_path": self.model_path,
@@ -170,7 +179,9 @@ def build_long_study_jobs(
     warmup_eval_interval: int = 100,
     main_eval_interval: int = 500,
     ckpt_interval: int = 250,
-    grad_accum: int = 8,
+    batch_size: Optional[int] = None,
+    grad_accum: Optional[int] = None,
+    length_bucket_multiple: int = DEFAULT_LENGTH_BUCKET_MULTIPLE,
     max_seq_len: int = 32768,
     model_path: Optional[str] = None,
     phases: str = "all",
@@ -179,6 +190,9 @@ def build_long_study_jobs(
     """Build the 6 warmup parents + 8 main logical slots DAG."""
     snap = Path(snapshot_dir)
     root = Path(runs_dir)
+    batch_size, grad_accum, length_bucket_multiple = resolve_training_batching(
+        batch_size, grad_accum, length_bucket_multiple
+    )
 
     warmup_milestones = sorted(
         {m for m in DEFAULT_WARMUP_MILESTONES if m <= warmup_steps} | {0, warmup_steps}
@@ -214,7 +228,9 @@ def build_long_study_jobs(
                         eval_interval=warmup_eval_interval,
                         ckpt_interval=ckpt_interval,
                         milestones=warmup_milestones,
+                        batch_size=batch_size,
                         grad_accum=grad_accum,
+                        length_bucket_multiple=length_bucket_multiple,
                         max_seq_len=max_seq_len,
                         depends_on=[],
                         init_weights_dir=None,
@@ -255,7 +271,9 @@ def build_long_study_jobs(
                     eval_interval=main_eval_interval,
                     ckpt_interval=ckpt_interval,
                     milestones=main_milestones,
+                    batch_size=batch_size,
                     grad_accum=grad_accum,
+                    length_bucket_multiple=length_bucket_multiple,
                     max_seq_len=max_seq_len,
                     depends_on=deps,
                     init_weights_dir=parent_out / "best_weights",
@@ -439,6 +457,17 @@ def _write_immutable_run_manifest(job: LongStudyJob) -> Path:
     return manifest_path
 
 
+def _restore_manifest_batching(job: LongStudyJob) -> None:
+    """Preserve an existing job's batch geometry when launcher defaults change."""
+    manifest_path = job.output_dir / "run_manifest.json"
+    if not manifest_path.exists():
+        return
+    saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+    job.batch_size, job.grad_accum, job.length_bucket_multiple = resolve_training_batching(
+        None, None, None, saved=saved
+    )
+
+
 def _read_heartbeat(job: LongStudyJob) -> Optional[dict[str, Any]]:
     hb_path = job.output_dir / "heartbeat.json"
     if not hb_path.exists():
@@ -477,7 +506,9 @@ def run_launcher(
     warmup_eval_interval: int = 100,
     main_eval_interval: int = 500,
     ckpt_interval: int = 250,
-    grad_accum: int = 8,
+    batch_size: Optional[int] = None,
+    grad_accum: Optional[int] = None,
+    length_bucket_multiple: int = DEFAULT_LENGTH_BUCKET_MULTIPLE,
     max_seq_len: int = 32768,
     model_path: Optional[str] = None,
     phases: str = "all",
@@ -493,12 +524,16 @@ def run_launcher(
         warmup_eval_interval=warmup_eval_interval,
         main_eval_interval=main_eval_interval,
         ckpt_interval=ckpt_interval,
+        batch_size=batch_size,
         grad_accum=grad_accum,
+        length_bucket_multiple=length_bucket_multiple,
         max_seq_len=max_seq_len,
         model_path=model_path,
         phases=phases,
         only_jobs=only_jobs,
     )
+    for job in jobs:
+        _restore_manifest_batching(job)
     job_by_id = {j.job_id: j for j in jobs}
 
     Path(runs_dir).mkdir(parents=True, exist_ok=True)
@@ -551,6 +586,9 @@ def run_launcher(
             "exposure": j.exposure,
             "seed": j.seed,
             "depends_on": list(j.depends_on),
+            "batch_size": j.batch_size,
+            "grad_accum": j.grad_accum,
+            "length_bucket_multiple": j.length_bucket_multiple,
             "status": "completed" if done else "queued",
             "assigned_gpu": None,
             "pid": None,
@@ -746,7 +784,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--warmup-eval-interval", type=int, default=100)
     p.add_argument("--main-eval-interval", type=int, default=500)
     p.add_argument("--ckpt-interval", type=int, default=250)
-    p.add_argument("--grad-accum", type=int, default=8)
+    p.add_argument("--batch-size", type=int, help="Episodes per microbatch (default: 4)")
+    p.add_argument(
+        "--grad-accum", type=int,
+        help="Microbatches per update (default: 8 divided by batch size). "
+        "Supplying this flag alone retains the legacy batch size of 1.",
+    )
+    p.add_argument(
+        "--length-bucket-multiple", type=int, default=DEFAULT_LENGTH_BUCKET_MULTIPLE,
+        help="Training padding multiple for multi-episode batches (default: 512)",
+    )
     p.add_argument("--max-seq-len", type=int, default=32768)
     p.add_argument("--model-path", type=str, default=None)
     p.add_argument("--phases", choices=["all", "warmup", "main"], default="all")
@@ -774,7 +821,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         warmup_eval_interval=args.warmup_eval_interval,
         main_eval_interval=args.main_eval_interval,
         ckpt_interval=args.ckpt_interval,
+        batch_size=args.batch_size,
         grad_accum=args.grad_accum,
+        length_bucket_multiple=args.length_bucket_multiple,
         max_seq_len=args.max_seq_len,
         model_path=args.model_path,
         phases=args.phases,

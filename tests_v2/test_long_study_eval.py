@@ -489,6 +489,9 @@ def test_val_selection_canonical_eval_caching_cohorts_and_regimes(tmp_path: Path
     )
     assert manifest_path.exists()
     assert manifest["frozen"] is True
+    assert manifest["inference_mode"] == "canonical_unpadded_batch_size_1"
+    assert manifest["inference_device"] == "cpu"
+    assert manifest["inference_autocast_dtype"] is None
     assert manifest["selection_variants"] == ["diagonal_rook"]
     assert manifest["selected_checkpoint"]["name"] == "step_1000"
     assert len(manifest["candidates"]) == 3
@@ -556,6 +559,8 @@ def test_val_selection_canonical_eval_caching_cohorts_and_regimes(tmp_path: Path
     )
     assert eval_out_file.exists()
     assert eval_payload["metadata"]["inference_mode"] == "canonical_unpadded_batch_size_1"
+    assert eval_payload["metadata"]["inference_device"] == "cpu"
+    assert eval_payload["metadata"]["inference_autocast_dtype"] is None
     assert eval_payload["metadata"]["determinism_check"]["passed"] is True
     assert eval_payload["metadata"]["cache_stats"]["hits"] > 0
     assert all(bsz == 1 and not has_pad for bsz, _, has_pad in best_model.forward_calls)
@@ -873,3 +878,38 @@ def test_scratch_checkpoint_discovery_and_default_loader(tmp_path: Path):
         arch="auto",
     )
     assert res["metadata"]["selected_checkpoint_sha256"] == manifest["selected_checkpoint_sha256"]
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_canonical_cuda_cached_and_uncached_use_unpadded_bfloat16():
+    if not torch.cuda.is_bf16_supported(including_emulation=False):
+        pytest.skip("requires native CUDA BF16")
+
+    tokenizer = _WhitespaceMockTokenizer()
+    model = _MockFrozenClassifier().to("cuda")
+    predictor = CanonicalQwenPredictor(model, tokenizer, model_sha256="mock")
+    logits_dtypes = []
+
+    def record_logits_dtype(_module, _inputs, outputs):
+        logits_dtypes.append(outputs["logits"].dtype)
+
+    hook = model.register_forward_hook(record_logits_dtype)
+    try:
+        query = {"fen": "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"}
+        episode = {"demos": [], "query_fen": query["fen"]}
+        prompt = predictor.formatter.format_prompt([], query)
+        token_count = len(tokenizer.encode(prompt))
+
+        with torch.amp.autocast("cuda", dtype=torch.float16):
+            uncached = predictor.predict_single_uncached(prompt)
+            first = predictor.predict_episode(episode)
+            cached = predictor.predict_episode(episode)
+
+        np.testing.assert_array_equal(uncached, first["p_pred"])
+        np.testing.assert_array_equal(uncached, cached["p_pred"])
+        assert cached["cache_hit"]
+        assert logits_dtypes == [torch.bfloat16, torch.bfloat16]
+        assert model.forward_calls == [(1, token_count, False)] * 2
+        assert predictor.inference_metadata()["inference_autocast_dtype"] == "bfloat16"
+    finally:
+        hook.remove()

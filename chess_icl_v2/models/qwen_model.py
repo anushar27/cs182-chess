@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from dataclasses import dataclass
+import inspect
 import json
 import math
 from pathlib import Path
@@ -15,6 +16,7 @@ from peft import (
     PeftModel,
     TaskType,
     get_peft_model,
+    get_peft_model_state_dict,
     set_peft_model_state_dict,
 )
 from safetensors.torch import load_file as load_safetensors_file
@@ -22,6 +24,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from transformers import AutoTokenizer, Qwen2ForCausalLM
+
+from .demo_supervision import OUTCOME_LABELS, combined_wdl_loss, demo_logits_at_positions
 
 MODEL_ID = "Qwen/Qwen2.5-7B-Instruct"
 REVISION = "a09a35458c702b33eeacc393d103063234e8bc28"
@@ -32,7 +36,6 @@ LOCAL_SNAPSHOT_PATH = Path(
 )
 
 STANDARD_INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-OUTCOME_LABELS: tuple[str, str, str] = ("win", "draw", "loss")
 LORA_HANDOFF_MODULES: tuple[str, ...] = (
     "q_proj",
     "k_proj",
@@ -51,7 +54,7 @@ LORA_TARGET_MODULES: tuple[str, ...] = (
 VALID_PIECE_CHARS = frozenset("PNBRQKpnbrqk")
 FILES = "abcdefgh"
 
-LoraMode = Literal["handoff", "full_lora"]
+LoraMode = Literal["handoff", "full_lora", "full_rslora"]
 Notation = Literal["uci", "san"]
 
 
@@ -126,6 +129,8 @@ class QwenClassifierOutput:
     logits: torch.Tensor
     probs: torch.Tensor
     loss: Optional[torch.Tensor] = None
+    query_loss: Optional[torch.Tensor] = None
+    demo_logits: Optional[torch.Tensor] = None
 
     def __getitem__(self, key: str) -> Any:
         return getattr(self, key)
@@ -466,6 +471,12 @@ def soft_cross_entropy(logits: torch.Tensor, target_probs: torch.Tensor) -> torc
     return -(target_probs.float() * log_probs).sum(dim=-1).mean()
 
 
+def require_rslora_support() -> None:
+    """Avoid loading an rsLoRA adapter with a PEFT release that drops its scaling flag."""
+    if "use_rslora" not in inspect.signature(LoraConfig).parameters:
+        raise RuntimeError("rsLoRA requires a PEFT version with use_rslora support (verified with 0.13.2)")
+
+
 def build_lora_config(
     lora_mode: LoraMode = "handoff",
     num_hidden_layers: int = 28,
@@ -473,21 +484,25 @@ def build_lora_config(
     lora_alpha: Optional[int] = None,
     lora_dropout: float = 0.0,
 ) -> LoraConfig:
-    """Create the PEFT LoraConfig for Mode A ('handoff') or Mode B ('full_lora')."""
+    """Configure attention-only, all-linear LoRA, or all-linear rank-stabilized LoRA."""
     if lora_mode == "handoff":
         r = 8 if lora_r is None else lora_r
         alpha = 16 if lora_alpha is None else lora_alpha
         start_layer = max(0, num_hidden_layers - 4)
         layers_to_transform: Optional[list[int]] = list(range(start_layer, num_hidden_layers))
         target_modules = list(LORA_HANDOFF_MODULES)
-    elif lora_mode == "full_lora":
+    elif lora_mode in ("full_lora", "full_rslora"):
         r = 16 if lora_r is None else lora_r
         alpha = 32 if lora_alpha is None else lora_alpha
         layers_to_transform = None
         target_modules = list(LORA_TARGET_MODULES)
     else:
-        raise ValueError(f"Unsupported lora_mode: {lora_mode!r}; expected 'handoff' or 'full_lora'")
+        raise ValueError(f"Unsupported lora_mode: {lora_mode!r}")
 
+    options = {}
+    if lora_mode == "full_rslora":
+        require_rslora_support()
+        options["use_rslora"] = True
     return LoraConfig(
         r=r,
         lora_alpha=alpha,
@@ -496,6 +511,7 @@ def build_lora_config(
         lora_dropout=lora_dropout,
         bias="none",
         task_type=TaskType.CAUSAL_LM,
+        **options,
     )
 
 
@@ -651,8 +667,14 @@ class QwenICLClassifier(nn.Module):
         input_ids: torch.Tensor,
         attention_mask: Optional[torch.Tensor] = None,
         target_probs: Optional[torch.Tensor] = None,
+        *,
+        right_padded: bool = False,
+        demo_positions: Optional[torch.Tensor] = None,
+        demo_labels: Optional[torch.Tensor] = None,
     ) -> QwenClassifierOutput:
-        """Run Qwen2Model backbone (without LM head) and classify last non-pad hidden state."""
+        """Classify the last real token. For right-only padding, causality masks future pads."""
+        if (demo_positions is None) != (demo_labels is None):
+            raise ValueError("Provide both demo positions and demo labels")
         transformer = self._get_transformer_backbone()
         use_cuda_autocast = input_ids.is_cuda and torch.cuda.is_available()
         autocast_ctx = (
@@ -663,7 +685,7 @@ class QwenICLClassifier(nn.Module):
         with autocast_ctx:
             outputs = transformer(
                 input_ids=input_ids,
-                attention_mask=attention_mask,
+                attention_mask=None if right_padded else attention_mask,
                 use_cache=False,
             )
             last_hidden = extract_last_non_pad_hidden(outputs.last_hidden_state, attention_mask)
@@ -676,6 +698,12 @@ class QwenICLClassifier(nn.Module):
         with head_autocast_off:
             logits = self.classifier(last_hidden.to(dtype=self.classifier.weight.dtype))
             probs = F.softmax(logits.float(), dim=-1)
+            if demo_positions is not None:
+                if target_probs is None or demo_labels is None:
+                    raise ValueError("Demo supervision requires both query and demo labels")
+                demo_logits = demo_logits_at_positions(self.classifier, outputs.last_hidden_state, demo_positions)
+                loss, query_loss = combined_wdl_loss(logits, target_probs, demo_logits, demo_labels)
+                return QwenClassifierOutput(logits, probs, loss, query_loss=query_loss, demo_logits=demo_logits)
             loss = soft_cross_entropy(logits, target_probs) if target_probs is not None else None
         return QwenClassifierOutput(logits=logits, probs=probs, loss=loss)
 
@@ -748,24 +776,77 @@ class QwenICLClassifier(nn.Module):
         torch.save(head_payload, out_dir / self.HEAD_FILENAME)
         return out_dir
 
-    def load_adapter_and_head(self, save_dir: Union[str, Path]) -> None:
-        """Load saved LoRA adapter and classification head weights into this instance."""
-        in_dir = Path(save_dir)
+    @staticmethod
+    def _read_adapter_weights(in_dir: Path) -> dict[str, torch.Tensor]:
         safetensors_path = in_dir / "adapter_model.safetensors"
         bin_path = in_dir / "adapter_model.bin"
         if safetensors_path.exists():
-            adapter_sd = load_safetensors_file(str(safetensors_path), device="cpu")
-        elif bin_path.exists():
-            adapter_sd = torch.load(bin_path, map_location="cpu", weights_only=True)
-        else:
-            raise FileNotFoundError(f"No adapter_model.safetensors or adapter_model.bin in {in_dir}")
+            return load_safetensors_file(str(safetensors_path), device="cpu")
+        if bin_path.exists():
+            return torch.load(bin_path, map_location="cpu", weights_only=True)
+        raise FileNotFoundError(f"No adapter_model.safetensors or adapter_model.bin in {in_dir}")
 
-        set_peft_model_state_dict(self.backbone, adapter_sd)
-        self._cast_and_freeze_backbone(preserve_lora_requires_grad=True)
-
-        head_ckpt = torch.load(in_dir / self.HEAD_FILENAME, map_location="cpu", weights_only=True)
-        self.classifier.load_state_dict(head_ckpt["head_state_dict"])
+    def _load_classifier_head(self, in_dir: Path) -> None:
+        head = torch.load(in_dir / self.HEAD_FILENAME, map_location="cpu", weights_only=True)
+        self.classifier.load_state_dict(head["head_state_dict"])
         self.classifier.to(dtype=self.head_dtype)
+
+    def load_adapter_and_head(self, save_dir: Union[str, Path]) -> None:
+        """Load saved LoRA adapter and classification head weights into this instance."""
+        in_dir = Path(save_dir)
+        source = json.loads((in_dir / "adapter_config.json").read_text(encoding="utf-8"))
+        target = self.backbone.peft_config["default"]
+        if bool(source.get("use_rslora")) != bool(getattr(target, "use_rslora", False)):
+            raise ValueError("Checkpoint and active model use different LoRA scaling")
+        adapter_weights = self._read_adapter_weights(in_dir)
+        target_weights = get_peft_model_state_dict(self.backbone)
+        if adapter_weights.keys() != target_weights.keys() or any(
+            value.shape != target_weights[name].shape for name, value in adapter_weights.items()
+        ):
+            raise ValueError("Checkpoint and active model use different LoRA parameter layouts")
+        set_peft_model_state_dict(self.backbone, adapter_weights)
+        self._cast_and_freeze_backbone(preserve_lora_requires_grad=True)
+        self._load_classifier_head(in_dir)
+
+    def initialize_rslora_from_handoff(self, save_dir: Union[str, Path]) -> None:
+        """Widen a conventional attention-only adapter while preserving its initial function."""
+        in_dir = Path(save_dir)
+        source = json.loads((in_dir / "adapter_config.json").read_text(encoding="utf-8"))
+        target = self.backbone.peft_config["default"]
+        if (
+            self.lora_mode != "full_rslora"
+            or source.get("use_rslora")
+            or source.get("use_dora")
+            or source.get("rank_pattern")
+            or source.get("alpha_pattern")
+            or set(source["target_modules"]) != set(LORA_HANDOFF_MODULES)
+        ):
+            raise ValueError("Expected a standard attention-only handoff and an all-linear rsLoRA target")
+        source_rank = int(source["r"])
+        if not 0 < source_rank <= int(target.r):
+            raise ValueError("The rsLoRA target must accommodate the full handoff rank")
+        old_scale = int(source["lora_alpha"]) / source_rank
+        new_scale = target.lora_alpha / math.sqrt(target.r)
+        weights = self._read_adapter_weights(in_dir)
+        target_weights = get_peft_model_state_dict(self.backbone)
+        if not weights or not weights.keys() <= target_weights.keys():
+            raise ValueError("The handoff checkpoint is incompatible with the rsLoRA target modules")
+        widened = {}
+        for name, value in target_weights.items():
+            original = weights.get(name)
+            if name.endswith("lora_A.weight"):
+                expanded = value.detach().clone()
+                if original is not None:
+                    expanded[:source_rank].copy_(original)
+            elif name.endswith("lora_B.weight"):
+                expanded = torch.zeros_like(value)
+                if original is not None:
+                    expanded[:, :source_rank].copy_(original * (old_scale / new_scale))
+            else:
+                raise ValueError(f"Unexpected adapter tensor during widening: {name}")
+            widened[name] = expanded
+        set_peft_model_state_dict(self.backbone, widened)
+        self._load_classifier_head(in_dir)
 
     @classmethod
     def from_adapter_and_head(
@@ -785,6 +866,8 @@ class QwenICLClassifier(nn.Module):
         in_dir = Path(save_dir)
         head_ckpt = torch.load(in_dir / cls.HEAD_FILENAME, map_location="cpu", weights_only=True)
         adapter_cfg = json.loads((in_dir / "adapter_config.json").read_text())
+        if adapter_cfg.get("use_rslora"):
+            require_rslora_support()
 
         if base_model is None:
             resolved = resolve_qwen_model_path(model_path)

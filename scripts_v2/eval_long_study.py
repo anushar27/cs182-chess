@@ -3,7 +3,7 @@
 
 Subcommands:
   1. select-checkpoint  Score 500-step candidate checkpoints on full validation fold
-                        (canonical unpadded batch_size=1) and write frozen
+                        (canonical unpadded batch_size=1, CUDA BF16) and write frozen
                         `val_selection_manifest.json`.
   2. evaluate           Evaluate a frozen checkpoint manifest on test (or val),
                         verifying weight freeze, uncached repeat determinism (<=1e-5),
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -43,6 +44,7 @@ from chess_icl_v2.data.dataset_v2 import (  # noqa: E402
     load_jsonl,
     normalize_demo_record,
 )
+from chess_icl_v2.data.pruned_qwen_bpe import bind_scratch_vocab_map  # noqa: E402
 from chess_icl_v2.eval.baselines import (  # noqa: E402
     CONTEXT_INVARIANT_BASELINE_NAMES,
     DECLARED_BASELINE_NAMES,
@@ -106,6 +108,7 @@ VALID_CONTROLS: frozenset[str] = frozenset(
     }
 )
 STEP_DIR_RE = re.compile(r"^(?:step|checkpoint)[_-]?(\d+)$")
+CANONICAL_INFERENCE_MODE = "canonical_unpadded_batch_size_1"
 
 
 # ---------------------------------------------------------------------------
@@ -485,7 +488,7 @@ def freeze_model_in_place(model: nn.Module) -> None:
 
 
 class CanonicalQwenPredictor:
-    """Unpadded single-episode (batch_size=1) predictor with model-bound token-ID cache."""
+    """Unpadded single-episode predictor with CUDA BF16 and a model-bound cache."""
 
     def __init__(
         self,
@@ -513,6 +516,11 @@ class CanonicalQwenPredictor:
         else:
             self.device = torch.device("cpu")
 
+        if self.device.type == "cuda":
+            with torch.cuda.device(self.device):
+                if not torch.cuda.is_bf16_supported(including_emulation=False):
+                    raise RuntimeError(f"Canonical evaluation requires native CUDA BF16 on {self.device}")
+
         self.model_sha256 = (
             model_sha256 if model_sha256 is not None else compute_model_state_sha256(model)
         )
@@ -525,6 +533,13 @@ class CanonicalQwenPredictor:
         self._cache: dict[tuple[str, str], np.ndarray] = {}
         self.cache_hits: int = 0
         self.cache_misses: int = 0
+
+    def inference_metadata(self) -> dict[str, Any]:
+        return {
+            "inference_mode": CANONICAL_INFERENCE_MODE,
+            "inference_device": str(self.device),
+            "inference_autocast_dtype": "bfloat16" if self.device.type == "cuda" else None,
+        }
 
     def _encode_prompt_unpadded(self, prompt: str) -> tuple[torch.Tensor, torch.Tensor, str]:
         if hasattr(self.tokenizer, "encode"):
@@ -542,27 +557,39 @@ class CanonicalQwenPredictor:
             ids_t = enc["input_ids"] if isinstance(enc, Mapping) else enc.input_ids
             ids = [int(x) for x in ids_t[0].tolist()]
 
-        if len(ids) > self.max_seq_len:
-            raise ValueError(
-                f"Unpadded prompt length {len(ids)} exceeds max_seq_len={self.max_seq_len}"
-            )
         ids_np = np.asarray(ids, dtype=np.int64)
+        if ids_np.ndim != 1 or not ids_np.size:
+            raise ValueError("Canonical evaluation requires one nonempty token sequence")
+        if ids_np.size > self.max_seq_len:
+            raise ValueError(
+                f"Unpadded prompt length {ids_np.size} exceeds max_seq_len={self.max_seq_len}"
+            )
         ids_sha256 = hashlib.sha256(ids_np.tobytes()).hexdigest()
         input_ids = torch.tensor(ids_np, dtype=torch.long, device=self.device).unsqueeze(0)
         attention_mask = torch.ones_like(input_ids, dtype=torch.long, device=self.device)
         return input_ids, attention_mask, ids_sha256
 
-    @torch.no_grad()
-    def predict_single_uncached(self, prompt: str) -> np.ndarray:
-        """Run canonical unpadded single-episode inference (batch_size=1) bypassing cache."""
-        verify_model_frozen(self.model)
-        input_ids, attention_mask, _ = self._encode_prompt_unpadded(prompt)
-        out = self.model(input_ids=input_ids, attention_mask=attention_mask)
+    def _predict_unpadded(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> np.ndarray:
+        # Both model implementations keep their FP32 prediction head outside autocast.
+        autocast = (
+            torch.amp.autocast("cuda", dtype=torch.bfloat16, cache_enabled=False)
+            if self.device.type == "cuda"
+            else nullcontext()
+        )
+        with autocast:
+            out = self.model(input_ids=input_ids, attention_mask=attention_mask)
         probs = out.probs if hasattr(out, "probs") else out["probs"]
         arr = probs[0].detach().float().cpu().numpy().astype(np.float64)
         arr = np.clip(arr, 0.0, 1.0)
         s = float(np.sum(arr))
         return arr / s if s > 0 else np.array([1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0], dtype=np.float64)
+
+    @torch.no_grad()
+    def predict_single_uncached(self, prompt: str) -> np.ndarray:
+        """Run canonical unpadded single-episode inference bypassing the cache."""
+        verify_model_frozen(self.model)
+        input_ids, attention_mask, _ = self._encode_prompt_unpadded(prompt)
+        return self._predict_unpadded(input_ids, attention_mask)
 
     def verify_uncached_repeat_determinism(
         self,
@@ -611,16 +638,7 @@ class CanonicalQwenPredictor:
             hit = True
         else:
             self.cache_misses += 1
-            out = self.model(input_ids=input_ids, attention_mask=attention_mask)
-            probs_t = out.probs if hasattr(out, "probs") else out["probs"]
-            arr = probs_t[0].detach().float().cpu().numpy().astype(np.float64)
-            arr = np.clip(arr, 0.0, 1.0)
-            s = float(np.sum(arr))
-            probs = (
-                arr / s
-                if s > 0
-                else np.array([1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0], dtype=np.float64)
-            )
+            probs = self._predict_unpadded(input_ids, attention_mask)
             self._cache[cache_key] = probs.copy()
             hit = False
 
@@ -1284,6 +1302,7 @@ def select_checkpoint(
     gpu: int = 0,
     model_path: Optional[str] = None,
     arch: Literal["auto", "qwen", "scratch"] = "auto",
+    scratch_vocab_map: Optional[Path] = None,
     tokenizer: Any = None,
     model_loader: Optional[Callable[[Path], nn.Module]] = None,
 ) -> dict[str, Any]:
@@ -1303,6 +1322,10 @@ def select_checkpoint(
 
     if not cand_list:
         raise ValueError("No candidate checkpoints found for selection")
+    if scratch_vocab_map is not None:
+        if any(_resolve_checkpoint_arch(path, arch=arch) != "scratch" for _, path in cand_list):
+            raise ValueError("--scratch-vocab-map is only supported for Scratch")
+        arch = "scratch"
 
     sel_variants = resolve_variants_for_regime(
         data_dir, split="val", regime=selection_regime, explicit_variants=variants
@@ -1313,6 +1336,7 @@ def select_checkpoint(
     if tokenizer is None:
         resolved_path = resolve_qwen_model_path(model_path)
         tokenizer = load_qwen_tokenizer(resolved_path, local_files_only=True)
+    tokenizer = bind_scratch_vocab_map(tokenizer, scratch_vocab_map, arch=arch)
 
     sorted_ks = sorted(int(k) for k in k_values)
     # Build deterministic validation episodes once so every candidate sees identical inputs
@@ -1430,6 +1454,7 @@ def select_checkpoint(
                 "per_k": per_k_summary,
                 "per_variant_nll": per_variant_k_nll,
                 "determinism_check": det_check,
+                **predictor.inference_metadata(),
                 "cache_stats": {
                     "hits": predictor.cache_hits,
                     "misses": predictor.cache_misses,
@@ -1451,6 +1476,9 @@ def select_checkpoint(
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "frozen": True,
         "arch": _resolve_checkpoint_arch(Path(best["checkpoint_path"]), arch=arch) if model_loader is None else arch,
+        "inference_mode": best["inference_mode"],
+        "inference_device": best["inference_device"],
+        "inference_autocast_dtype": best["inference_autocast_dtype"],
         "selection_regime": selection_regime,
         "selection_variants": sel_variants,
         "k_values": sorted_ks,
@@ -1477,6 +1505,11 @@ def select_checkpoint(
         },
         "candidates": candidate_results,
     }
+    if scratch_vocab_map is not None:
+        manifest.update(
+            scratch_vocab_map_path=str(Path(scratch_vocab_map).resolve()),
+            scratch_vocab_map_sha256=tokenizer.token_map_sha256,
+        )
 
     output_manifest.parent.mkdir(parents=True, exist_ok=True)
     output_manifest.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -1576,12 +1609,25 @@ def evaluate_from_manifest(
     r256_positions_filename: Optional[str] = None,
     r256_data_dir: Optional[Path] = None,
     arch: Literal["auto", "qwen", "scratch"] = "auto",
+    scratch_vocab_map: Optional[Path] = None,
     model: Optional[nn.Module] = None,
     tokenizer: Any = None,
 ) -> dict[str, Any]:
     """Evaluate a frozen checkpoint manifest with canonical batch_size=1 inference."""
     manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
     _validate_frozen_manifest(manifest)
+    frozen_map_hash = manifest.get("scratch_vocab_map_sha256")
+    if scratch_vocab_map is not None and frozen_map_hash is None:
+        raise ValueError("Frozen manifest does not declare a Scratch vocabulary map")
+    if frozen_map_hash is not None:
+        if manifest.get("arch") != "scratch" or arch not in ("auto", "scratch"):
+            raise ValueError("Frozen Scratch vocabulary map requires the Scratch architecture")
+        saved_map_path = manifest.get("scratch_vocab_map_path")
+        if scratch_vocab_map is None and saved_map_path:
+            scratch_vocab_map = Path(saved_map_path)
+        if scratch_vocab_map is None:
+            raise ValueError("Supply --scratch-vocab-map for this frozen manifest")
+        arch = "scratch"
 
     actual_snapshot_sha = compute_snapshot_sha256(data_dir)
     if actual_snapshot_sha != manifest["snapshot_sha256"]:
@@ -1619,6 +1665,9 @@ def evaluate_from_manifest(
     if tokenizer is None:
         resolved_path = resolve_qwen_model_path(model_path)
         tokenizer = load_qwen_tokenizer(resolved_path, local_files_only=True)
+    tokenizer = bind_scratch_vocab_map(tokenizer, scratch_vocab_map, arch=arch)
+    if frozen_map_hash is not None and tokenizer.token_map_sha256 != frozen_map_hash:
+        raise ValueError("Scratch vocabulary map hash differs from the frozen manifest")
 
     if model is None:
         if ckpt_path is None:
@@ -1853,7 +1902,7 @@ def evaluate_from_manifest(
             "num_draws": num_draws,
             "controls": active_controls,
             "exclusions": exclusions,
-            "inference_mode": "canonical_unpadded_batch_size_1",
+            **predictor.inference_metadata(),
             "determinism_check": determinism_report,
             "cache_stats": {
                 "key_schema": "(model_sha256, input_ids_sha256)",
@@ -1871,6 +1920,11 @@ def evaluate_from_manifest(
         "r256_reestimation": r256_report,
         "per_root_predictions": all_records,
     }
+    if scratch_vocab_map is not None:
+        payload["metadata"].update(
+            scratch_vocab_map_path=str(Path(scratch_vocab_map).resolve()),
+            scratch_vocab_map_sha256=frozen_map_hash,
+        )
 
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -2213,12 +2267,14 @@ def aggregate_multi_seed_evaluations(
     num_draws: Optional[int] = None
     active_controls: Optional[list[str]] = None
     snapshot_shas: set[str] = set()
+    scratch_vocab_map_shas: set[Optional[str]] = set()
     seed_ids: list[int] = []
 
     for ef in eval_files:
         data = json.loads(Path(ef).read_text(encoding="utf-8"))
         meta = data["metadata"]
         snapshot_shas.add(str(meta["snapshot_sha256"]))
+        scratch_vocab_map_shas.add(meta.get("scratch_vocab_map_sha256"))
         seed_ids.append(int(meta["model_seed"]))
         if variants is None:
             variants = list(meta["variants"])
@@ -2229,6 +2285,8 @@ def aggregate_multi_seed_evaluations(
 
     if len(snapshot_shas) != 1:
         raise ValueError(f"Cannot aggregate evaluations across differing snapshots: {snapshot_shas}")
+    if len(scratch_vocab_map_shas) != 1:
+        raise ValueError("Cannot aggregate evaluations with different Scratch vocabulary maps")
 
     total_roots_by_variant: dict[str, int] = {}
     for v in variants or []:
@@ -2261,6 +2319,9 @@ def aggregate_multi_seed_evaluations(
         },
         "summary": summary,
     }
+    vocab_map_hash = next(iter(scratch_vocab_map_shas))
+    if vocab_map_hash is not None:
+        out["metadata"]["scratch_vocab_map_sha256"] = vocab_map_hash
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(json.dumps(out, indent=2), encoding="utf-8")
     return out
@@ -2296,6 +2357,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_sel.add_argument("--seed", type=int, default=42)
     p_sel.add_argument("--gpu", type=int, default=0)
     p_sel.add_argument("--model-path", type=str, default=None)
+    p_sel.add_argument("--scratch-vocab-map", type=Path, default=None)
     p_sel.add_argument("--arch", choices=["auto", "qwen", "scratch"], default="auto")
 
     # 2. evaluate
@@ -2313,6 +2375,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--model-seed", type=int, default=0)
     p_eval.add_argument("--gpu", type=int, default=0)
     p_eval.add_argument("--model-path", type=str, default=None)
+    p_eval.add_argument("--scratch-vocab-map", type=Path, default=None)
     p_eval.add_argument("--arch", choices=["auto", "qwen", "scratch"], default="auto")
     p_eval.add_argument("--token-match-tolerance", type=float, default=0.10)
     p_eval.add_argument("--max-search-attempts", type=int, default=200)
@@ -2380,6 +2443,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             gpu=args.gpu,
             model_path=args.model_path,
             arch=args.arch,
+            scratch_vocab_map=args.scratch_vocab_map,
         )
     elif args.command == "evaluate":
         evaluate_from_manifest(
@@ -2402,6 +2466,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             r256_positions_filename=args.r256_positions_filename,
             r256_data_dir=args.r256_data_dir,
             arch=args.arch,
+            scratch_vocab_map=args.scratch_vocab_map,
         )
     elif args.command == "select-r256-subset":
         select_r256_subset(

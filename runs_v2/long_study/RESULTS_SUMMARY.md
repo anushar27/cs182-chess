@@ -1,5 +1,7 @@
 # Long-Training Study Results Summary (`snap_v3`, `2026112501`)
 
+[Phase 1 research audit](RIGOR_REPORT.md) reports paired estimates and revisits the high-R evaluation while holding the saved prompts and predictions fixed. The [Phase 2 systems report](SYSTEMS_REPORT.md) covers batching, the frozen evaluation lock, and the verified K=16 replay.
+
 ## 1. Experimental Setup & Audit Integrity
 - **Dataset snapshot:** `data_v2_2026112501/snapshots/snap_v3` (SHA-256 `04cccaeab8d005b2ca8128d75e96c9e41dde55005076e78439cb892f95548870`), built from audited base + Waves 1–2 under `terminal_aware_v1` and `research_rules_v2_royal_conversion` with `0` censoring (0 unresolved continuations).
 - **No-trimming & coverage invariants:** `max_seq_len=32768`, `require_zero_dropped_demos=True`. All 8 test evaluations achieved `100.0%` feasible and common root coverage (`1,773 / 1,773` test roots across all 14 evaluation settings: `standard`, 4 `familiar_adaptation` rules, and 9 `heldout_transfer` variants; `common_cohort == feasible_cohort` to machine precision) and `100.0%` foreign-control match coverage (`1,773 / 1,773`, `0` failures across all `K` and 5 demo draws).
@@ -26,7 +28,7 @@
 
 ## 3. Frozen Test Results (Cluster Bootstrap `N=1000`, `K ∈ {0, 1, 2, 4}`, 5 Draws)
 
-> **Small-seed caveat:** Familiar aggregates combine `S=3` model seeds (`42, 123, 456`); across-seed SE (`seed_se`) is noisy for `S=3` and must be read alongside family-cluster bootstrap 95% CIs (`[ci_low, ci_high]`) and R=20 Monte Carlo label-noise baselines.
+> **Small-seed caveat:** Familiar aggregates combine `S=3` model seeds (`42, 123, 456`); across-seed SE (`seed_se`) is noisy for `S=3` and must be read alongside family-cluster bootstrap 95% CIs (`[ci_low, ci_high]`) and R=32 Monte Carlo label-noise baselines.
 
 ### 3.1 Multi-Seed Familiar Models vs. Strongest Non-Neural Baseline (`query_material`) & All-Rules (`S=1`)
 *(Test macro-mean NLL ↓, argmax accuracy ↑, vector Brier `Bvec` ↓, categorical Brier `Bcat` ↓, 10-bin ECE ↓, equal-material NLL `EqNLL` ↓)*
@@ -62,8 +64,8 @@
 - **Mechanistic interpretation:** Under multi-rule exposure (`slot6`, `slot7`), in-context trajectory mechanics strongly identify the active variant rule (`antichess` `K=0->4`: `1.0173 -> 0.7646` Qwen / `1.0477 -> 0.7603` Scratch vs. `query_material` `1.4996`; `mobile_king`: `0.8258 -> 0.6224` Qwen / `0.9375 -> 0.6662` Scratch), so corrupting or mismatching trajectories degrades predictions back toward `K=0` or worse, while permuting demo outcomes (`corrupted_outcomes`) leaves rule mechanics intact.
 
 ### 3.4 `R=256` Re-Estimation Subset (`448` test roots, `0` censoring)
-Across the `R=256` subset, vector Brier and held-out/standard NLLs decrease consistently with reduced Monte Carlo label-sampling variance:
-- `slot0` (`qwen familiar`): `R=256` `K=4` NLL `1.0094` (`familiar`), `1.0885` (`heldout`), `0.8951` (`standard`), with vector Brier `0.0235 / 0.1973 / 0.0409` (vs. `R=20` full-test `0.0504 / 0.2084 / 0.0475`; debiased entropy floor `0.9751 / 0.7537 / 0.8328`).
+The following scores use the selected `R=256` cohort. Comparisons with the full `R=32` scores change root coverage as well as label precision. The original evaluator also sampled nonzero-K demonstrations after filtering to the `R=256` subset, which can change the prompts for the same root.
+- `slot0` (`qwen familiar`): `R=256` `K=4` NLL `1.0094` (`familiar`), `1.0885` (`heldout`), `0.8951` (`standard`), with vector Brier `0.0235 / 0.1973 / 0.0409` (vs. `R=32` full-test `0.0504 / 0.2084 / 0.0475`; debiased entropy floor `0.9751 / 0.7537 / 0.8328`).
 - `slot6` (`qwen all_single`): `R=256` `K=4` NLL `1.0473` (`familiar`), `0.8817` (`heldout`), `0.9425` (`standard`).
 - `slot7` (`scratch all_single`): `R=256` `K=4` NLL `1.0601` (`familiar`), `0.8974` (`heldout`), `0.9538` (`standard`).
 
@@ -73,7 +75,7 @@ Across the `R=256` subset, vector Brier and held-out/standard NLLs decrease cons
 
 
 ## 5. `K=8` & `K=16` Context-Length Scaling Extension
-All `K=8` and `K=16` test prompts fit cleanly under `max_seq_len=32768` (`0` dropped demos across all `1,773` test roots; global max tokens `8,634` at `K=8`, `15,352` at `K=16`, `100.0%` root coverage).
+All `K=8` and `K=16` test prompts fit cleanly under `max_seq_len=32768` (`0` dropped demos across all `1,773` test roots; global max tokens `9,833` at `K=8`, `17,687` at `K=16`, `100.0%` root coverage).
 
 - **New `K ∈ {0, 1, 2, 4, 8}` trained slots (`10,000` steps on `snap_v3`, `138,462,971` tokens each):**
   - `slot8` (`Qwen2.5-7B LoRA all_single`, `s42`): `best_val_nll = 0.95321 @ 10000` (`19,058 MB` peak VRAM); frozen full-val selection picked `step_10000` (`macro_nll = 0.95327`, `brier_vec = 0.10379`).

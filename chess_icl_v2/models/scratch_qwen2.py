@@ -13,6 +13,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from transformers import Qwen2Config, Qwen2Model
 
+from .demo_supervision import combined_wdl_loss, demo_logits_at_positions
 from .qwen_model import (
     QwenClassifierOutput,
     extract_last_non_pad_hidden,
@@ -94,6 +95,8 @@ class ScratchQwen2Classifier(nn.Module):
         self.config.use_cache = False
 
         self.tokenizer = tokenizer
+        if getattr(tokenizer, "token_map_sha256", None) is not None and len(tokenizer) != self.config.vocab_size:
+            raise ValueError("Scratch embedding size does not match the pruned tokenizer")
         self.torch_dtype: torch.dtype = torch_dtype
         self.head_dtype: torch.dtype = head_dtype
         self.hidden_size: int = int(self.config.hidden_size)
@@ -166,12 +169,18 @@ class ScratchQwen2Classifier(nn.Module):
         input_ids: torch.Tensor,
         attention_mask: Optional[torch.Tensor] = None,
         target_probs: Optional[torch.Tensor] = None,
+        *,
+        right_padded: bool = False,
+        demo_positions: Optional[torch.Tensor] = None,
+        demo_labels: Optional[torch.Tensor] = None,
     ) -> QwenClassifierOutput:
         """Run Qwen2Model backbone and classify last non-pad hidden state.
 
         Passes ``attention_mask=None`` directly when unpadded so SDPA uses the native
         causal kernel without materializing a dense quadratic mask.
         """
+        if (demo_positions is None) != (demo_labels is None):
+            raise ValueError("Provide both demo positions and demo labels")
         use_cuda_autocast = input_ids.is_cuda and torch.cuda.is_available()
         autocast_ctx = (
             torch.amp.autocast("cuda", dtype=torch.bfloat16)
@@ -181,7 +190,7 @@ class ScratchQwen2Classifier(nn.Module):
         with autocast_ctx:
             outputs = self.backbone(
                 input_ids=input_ids,
-                attention_mask=attention_mask,
+                attention_mask=None if right_padded else attention_mask,
                 use_cache=False,
             )
             last_hidden = extract_last_non_pad_hidden(outputs.last_hidden_state, attention_mask)
@@ -194,6 +203,12 @@ class ScratchQwen2Classifier(nn.Module):
         with head_autocast_off:
             logits = self.classifier(last_hidden.to(dtype=self.classifier.weight.dtype))
             probs = F.softmax(logits.float(), dim=-1)
+            if demo_positions is not None:
+                if target_probs is None or demo_labels is None:
+                    raise ValueError("Demo supervision requires both query and demo labels")
+                demo_logits = demo_logits_at_positions(self.classifier, outputs.last_hidden_state, demo_positions)
+                loss, query_loss = combined_wdl_loss(logits, target_probs, demo_logits, demo_labels)
+                return QwenClassifierOutput(logits, probs, loss, query_loss=query_loss, demo_logits=demo_logits)
             loss = soft_cross_entropy(logits, target_probs) if target_probs is not None else None
         return QwenClassifierOutput(logits=logits, probs=probs, loss=loss)
 
@@ -277,8 +292,16 @@ class ScratchQwen2Classifier(nn.Module):
             "state_dict": {k: v.detach().cpu() for k, v in self.state_dict().items()},
             "parameter_counts": self.parameter_counts(),
         }
+        token_map_sha256 = getattr(self.tokenizer, "token_map_sha256", None)
+        if token_map_sha256 is not None:
+            payload["token_map_sha256"] = token_map_sha256
         torch.save(payload, weights_file)
         return p
+
+    @staticmethod
+    def _verify_checkpoint_token_map(checkpoint: Mapping[str, Any], tokenizer: Any) -> None:
+        if checkpoint.get("token_map_sha256") != getattr(tokenizer, "token_map_sha256", None):
+            raise ValueError("Scratch checkpoint and tokenizer have different vocabulary maps")
 
     def load_weights(self, load_path: Union[str, Path]) -> None:
         """Load saved weights into this ScratchQwen2Classifier instance."""
@@ -286,6 +309,7 @@ class ScratchQwen2Classifier(nn.Module):
         if not weights_file.exists():
             raise FileNotFoundError(f"ScratchQwen2 weights file not found: {weights_file}")
         ckpt = torch.load(weights_file, map_location="cpu", weights_only=False)
+        self._verify_checkpoint_token_map(ckpt, self.tokenizer)
         state_dict: Mapping[str, torch.Tensor] = ckpt["state_dict"] if "state_dict" in ckpt else ckpt
         self.load_state_dict(state_dict, strict=True)
         for param in self.backbone.parameters():
@@ -309,6 +333,7 @@ class ScratchQwen2Classifier(nn.Module):
         if not weights_file.exists():
             raise FileNotFoundError(f"ScratchQwen2 weights file not found: {weights_file}")
         ckpt = torch.load(weights_file, map_location="cpu", weights_only=False)
+        cls._verify_checkpoint_token_map(ckpt, tokenizer)
 
         cfg_dict = ckpt.get("config")
         if cfg_dict is None:
@@ -317,6 +342,12 @@ class ScratchQwen2Classifier(nn.Module):
                 raise ValueError(f"Missing Qwen2Config in {weights_file} and {cfg_file}")
             cfg_dict = json.loads(cfg_file.read_text(encoding="utf-8"))
 
+        # Newer Transformers checkpoints nest the rotary settings. Older Qwen2
+        # loaders need the base at top level or silently use 10,000.
+        rope_parameters = cfg_dict.get("rope_parameters")
+        if isinstance(rope_parameters, Mapping) and "rope_theta" in rope_parameters:
+            cfg_dict = dict(cfg_dict)
+            cfg_dict.setdefault("rope_theta", rope_parameters["rope_theta"])
         config = Qwen2Config.from_dict(cfg_dict)
         if getattr(config, "_attn_implementation", None) is None:
             config._attn_implementation = "sdpa"

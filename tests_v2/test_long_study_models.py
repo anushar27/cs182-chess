@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -319,6 +320,27 @@ def test_scratch_494m_exact_parameter_counts_on_meta_and_proxy_train(tmp_path: P
     assert np.max(np.abs(probs_before - probs_after_load)) < 1e-5
 
 
+def test_scratch_load_preserves_nested_rope_base(tmp_path: Path) -> None:
+    config = create_scratch_qwen2_config(
+        vocab_size=64, hidden_size=32, intermediate_size=64,
+        num_hidden_layers=1, num_attention_heads=4, num_key_value_heads=2,
+        rope_theta=1_000_000.0,
+    )
+    model = ScratchQwen2Classifier(config=config)
+    model.save_weights(tmp_path)
+    path = tmp_path / model.WEIGHTS_FILENAME
+    payload = torch.load(path, weights_only=False)
+    payload["config"].pop("rope_theta", None)
+    payload["config"]["rope_parameters"] = {"rope_type": "default", "rope_theta": 1_000_000.0}
+    torch.save(payload, path)
+
+    restored = ScratchQwen2Classifier.from_weights(tmp_path)
+    loaded_base = getattr(restored.config, "rope_theta", None)
+    if loaded_base is None:
+        loaded_base = restored.config.rope_parameters["rope_theta"]
+    assert loaded_base == 1_000_000.0
+
+
 def test_qwen_7b_handoff_exact_parameter_counts_on_meta() -> None:
     assert LORA_HANDOFF_MODULES == ("q_proj", "k_proj", "v_proj", "o_proj")
     assert len(LORA_TARGET_MODULES) == 7
@@ -370,6 +392,41 @@ def test_qwen_7b_handoff_exact_parameter_counts_on_meta() -> None:
     for p in clf.classifier.parameters():
         assert p.requires_grad is True
         assert p.dtype == torch.float32
+
+
+def test_full_rslora_widening_preserves_handoff_function(tmp_path: Path) -> None:
+    from chess_icl_v2.models.qwen_model import require_rslora_support
+
+    try:
+        require_rslora_support()
+    except RuntimeError:
+        pytest.skip("Installed PEFT does not expose rank-stabilized LoRA")
+    tok = MockLongStudyTokenizer()
+    base = _tiny_qwen_causal(num_hidden_layers=6, hidden_size=32, dtype=torch.float32)
+    source = QwenICLClassifier(
+        base_model=deepcopy(base), tokenizer=tok, lora_mode="handoff",
+        torch_dtype=torch.float32, head_dtype=torch.float32, adapter_dtype=torch.float32,
+    )
+    with torch.no_grad():
+        for name, param in source.backbone.named_parameters():
+            if "lora_B" in name:
+                param.normal_(mean=0.0, std=0.01)
+    source_dir = tmp_path / "handoff"
+    source.save_adapter_and_head(source_dir)
+
+    widened = QwenICLClassifier(
+        base_model=deepcopy(base), tokenizer=tok, lora_mode="full_rslora",
+        lora_r=16, lora_alpha=32, torch_dtype=torch.float32,
+        head_dtype=torch.float32, adapter_dtype=torch.float32,
+    )
+    widened.initialize_rslora_from_handoff(source_dir)
+    source.eval()
+    widened.eval()
+    ids = torch.tensor([[1, 2, 3, 4, 5]], dtype=torch.long)
+    with torch.no_grad():
+        source_probs = source(input_ids=ids).probs
+        widened_probs = widened(input_ids=ids).probs
+    assert torch.allclose(source_probs, widened_probs, atol=2e-6, rtol=2e-6)
 
 
 def test_qwen_fp32_lora_and_head_on_bf16_base_forward_backward(tmp_path: Path) -> None:

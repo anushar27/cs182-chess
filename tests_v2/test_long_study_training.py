@@ -31,8 +31,10 @@ from scripts_v2.preflight_long_study import (  # noqa: E402
     run_preflight,
 )
 from scripts_v2.train_long_study import (  # noqa: E402
+    collate_length_bucket,
     compute_trainable_weights_sha256,
     resolve_resume_checkpoint,
+    resolve_training_batching,
     run_training,
 )
 
@@ -43,6 +45,43 @@ def _read_trace(trace_path: Path) -> list[dict[str, Any]]:
         for line in trace_path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+def test_batch_defaults_and_legacy_resume() -> None:
+    assert resolve_training_batching(None, None, None) == (4, 2, 512)
+    assert resolve_training_batching(8, None, None) == (8, 1, 512)
+    assert resolve_training_batching(1, 8, None) == (1, 8, 0)
+    assert resolve_training_batching(None, 2, None) == (1, 2, 0)
+    legacy = {"batch_size": 1, "grad_accum": 8}
+    assert resolve_training_batching(None, None, None, saved=legacy) == (1, 8, 0)
+    with pytest.raises(ValueError, match="Resume batch_size mismatch"):
+        resolve_training_batching(4, 2, None, saved=legacy)
+
+
+@pytest.mark.parametrize("arch", ["scratch", "qwen"])
+def test_right_padding_preserves_episode_loss_and_gradients(arch: str) -> None:
+    tok = _MockPreflightTokenizer()
+    build = _build_proxy_scratch_model if arch == "scratch" else _build_proxy_qwen_model
+    model = build(tok, torch.device("cpu"), seed=42).eval()
+    ids = [torch.arange(2, length + 2) for length in (4, 13, 30, 5)]
+    targets = torch.eye(3)[[0, 1, 2, 0]]
+    unpadded = [
+        model(input_ids=row[None], target_probs=target[None])
+        for row, target in zip(ids, targets)
+    ]
+    individual_loss = torch.stack([result.loss for result in unpadded]).mean()
+    individual_loss.backward()
+    grad = model.classifier.weight.grad.clone()
+    model.zero_grad(set_to_none=True)
+
+    batch, mask = collate_length_bucket(ids, pad_token_id=tok.pad_token_id, multiple=16, max_seq_len=64)
+    assert batch.shape == mask.shape == (4, 32)
+    assert mask.sum(dim=1).tolist() == [4, 13, 30, 5]
+    padded = model(input_ids=batch, attention_mask=mask, target_probs=targets, right_padded=True)
+    torch.testing.assert_close(padded.logits, torch.cat([result.logits for result in unpadded]))
+    torch.testing.assert_close(padded.loss, individual_loss)
+    padded.loss.backward()
+    torch.testing.assert_close(model.classifier.weight.grad, grad)
 
 
 @pytest.mark.parametrize("arch", ["scratch", "qwen"])
@@ -150,8 +189,9 @@ def test_warmup_clone_parent_fresh_main_optimizer_and_step0_milestone(
 
 
 @pytest.mark.parametrize("arch", ["scratch", "qwen"])
+@pytest.mark.parametrize("batch_size", [1, 4])
 def test_atomic_save_resume_equivalence_across_optimizer_boundary(
-    tmp_path: Path, arch: str
+    tmp_path: Path, arch: str, batch_size: int
 ) -> None:
     snap = build_synthetic_preflight_snapshot(tmp_path / "snapshot")
     tok = _MockPreflightTokenizer()
@@ -175,7 +215,7 @@ def test_atomic_save_resume_equivalence_across_optimizer_boundary(
         eval_interval=100,
         ckpt_interval=100,
         milestones=[],
-        batch_size=1,
+        batch_size=batch_size,
         grad_accum=2,
         k_values=(0, 1, 2, 4),
         val_roots_per_variant=2,
@@ -200,7 +240,7 @@ def test_atomic_save_resume_equivalence_across_optimizer_boundary(
         eval_interval=100,
         ckpt_interval=3,
         milestones=[],
-        batch_size=1,
+        batch_size=batch_size,
         grad_accum=2,
         k_values=(0, 1, 2, 4),
         val_roots_per_variant=2,
@@ -230,8 +270,6 @@ def test_atomic_save_resume_equivalence_across_optimizer_boundary(
         eval_interval=100,
         ckpt_interval=5,
         milestones=[],
-        batch_size=1,
-        grad_accum=2,
         k_values=(0, 1, 2, 4),
         val_roots_per_variant=2,
         max_seq_len=1024,
@@ -243,6 +281,11 @@ def test_atomic_save_resume_equivalence_across_optimizer_boundary(
 
     cont_trace = _read_trace(cont_dir / "train_trace.jsonl")
     res_trace = _read_trace(res_dir / "train_trace.jsonl")
+    assert res_summary["run_config"]["batch_size"] == batch_size
+    assert res_summary["total_episodes_processed"] == 5 * batch_size * 2
+    if batch_size == 4:
+        assert cont_trace[0]["padded_tokens_this_step"] > cont_trace[0]["tokens_this_step"]
+        assert all(shape[0] == batch_size and shape[1] % 512 == 0 for shape in cont_trace[0]["microbatch_shapes"])
     assert len(cont_trace) == 5 and len(res_trace) == 5
 
     # Steps 4 and 5 must have identical sampled input_sha256, LR, loss, and cumulative stats
@@ -258,6 +301,31 @@ def test_atomic_save_resume_equivalence_across_optimizer_boundary(
 
     assert cont_summary["final_weights_sha256"] == res_summary["final_weights_sha256"]
     assert cont_summary["total_tokens_processed"] == res_summary["total_tokens_processed"]
+
+
+def test_resume_extension_stays_at_original_cosine_floor(tmp_path: Path) -> None:
+    snap = build_synthetic_preflight_snapshot(tmp_path / "snapshot")
+    tok = _MockPreflightTokenizer()
+    out = tmp_path / "extended"
+    common = dict(
+        arch="scratch", phase="main", exposure="familiar", seed=321,
+        snapshot_dir=snap, output_dir=out, max_steps=3, eval_interval=100,
+        ckpt_interval=3, milestones=[], batch_size=1, grad_accum=2,
+        k_values=(0, 1), val_roots_per_variant=2, max_seq_len=1024,
+        verify_manifest=True, tokenizer=tok, device=torch.device("cpu"),
+    )
+    run_training(model=_build_proxy_scratch_model(tok, torch.device("cpu"), seed=99), **common)
+    summary = run_training(
+        model=_build_proxy_scratch_model(tok, torch.device("cpu"), seed=100),
+        resume=True, stop_at_step=5, **common,
+    )
+    trace = _read_trace(out / "train_trace.jsonl")
+    assert summary["status"] == "completed"
+    assert summary["step"] == 5
+    assert summary["max_steps"] == 3
+    assert summary["target_steps"] == 5
+    assert len(trace) == 5
+    assert trace[3]["lr"] == pytest.approx(trace[4]["lr"], rel=0.0, abs=1e-12)
 
 
 def test_rolling_checkpoint_retention_fallback_milestones_candidates_and_sigterm(
@@ -413,6 +481,7 @@ def test_launch_long_study_dag_dependencies_gpu_packing_and_dry_run(tmp_path: Pa
 
     jobs = build_long_study_jobs(snapshot_dir=snap, runs_dir=runs_dir)
     assert len(jobs) == 14
+    assert {(j.batch_size, j.grad_accum, j.length_bucket_multiple) for j in jobs} == {(4, 2, 512)}
     by_id = {j.job_id: j for j in jobs}
 
     # 6 warmup parents
@@ -476,3 +545,26 @@ def test_launch_long_study_dag_dependencies_gpu_packing_and_dry_run(tmp_path: Pa
     assert all(j["phase"] == "warmup" for j in waves[0]["jobs"])
     scheduled_ids = [j["job_id"] for w in waves for j in w["jobs"]]
     assert len(scheduled_ids) == 14 and len(set(scheduled_ids)) == 14
+
+
+def test_launcher_preserves_legacy_batching_when_a_manifest_exists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("scripts_v2.launch_long_study.discover_gpus", lambda: [])
+    options = {"snapshot_dir": tmp_path / "snapshot", "runs_dir": tmp_path / "runs"}
+    jobs = build_long_study_jobs(**options, grad_accum=8)
+    legacy = jobs[0]
+    assert (legacy.batch_size, legacy.grad_accum, legacy.length_bucket_multiple) == (1, 8, 0)
+    legacy.output_dir.mkdir(parents=True)
+    old_manifest = legacy.to_manifest_dict()
+    del old_manifest["length_bucket_multiple"]
+    manifest_path = legacy.output_dir / "run_manifest.json"
+    manifest_path.write_text(json.dumps(old_manifest), encoding="utf-8")
+
+    state = run_launcher(**options, batch_size=8, length_bucket_multiple=1024, dry_run=True)
+    existing = state["jobs"][legacy.job_id]
+    fresh = state["jobs"][jobs[1].job_id]
+    assert (existing["batch_size"], existing["grad_accum"], existing["length_bucket_multiple"]) == (1, 8, 0)
+    assert (fresh["batch_size"], fresh["grad_accum"], fresh["length_bucket_multiple"]) == (8, 1, 1024)
+    assert fresh["cmd_initial"][fresh["cmd_initial"].index("--length-bucket-multiple") + 1] == "1024"
+    assert json.loads(manifest_path.read_text(encoding="utf-8")) == old_manifest

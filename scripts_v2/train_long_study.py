@@ -8,7 +8,7 @@ Supports:
   - Warmup-parent cloning via ``--init-weights-dir`` with fresh optimizer/scheduler & step_0 milestone
   - Atomic rolling full-state checkpointing (only ``ckpt_latest`` & ``ckpt_prev`` retained)
   - Graceful ``SIGTERM`` / ``SIGINT`` handling at the next completed optimizer boundary
-  - Canonical unpadded ``batch_size=1`` (``attention_mask=None``) training and val-panel evaluation
+  - Deterministic length-bucketed training and canonical unpadded val-panel evaluation
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ from chess_icl_v2.data.long_study_sampler import (  # noqa: E402
     load_val_panel_episodes,
     verify_snapshot_manifest,
 )
+from chess_icl_v2.data.pruned_qwen_bpe import bind_scratch_vocab_map  # noqa: E402
 from chess_icl_v2.eval.metrics import (  # noqa: E402
     compute_argmax_accuracy,
     compute_brier,
@@ -58,12 +59,21 @@ from chess_icl_v2.models.qwen_model import (  # noqa: E402
 )
 from chess_icl_v2.models.scratch_qwen2 import (  # noqa: E402
     ScratchQwen2Classifier,
+    create_scratch_qwen2_config,
+)
+from chess_icl_v2.models.demo_supervision import (  # noqa: E402
+    collate_demo_targets,
+    encode_supervised_episode,
+    objective_signature,
 )
 from chess_icl_v2.variants import SINGLE_VARIANTS, TRAIN_VARIANTS  # noqa: E402
 
 DEFAULT_MAIN_MILESTONES: tuple[int, ...] = (0, 200, 1000, 2500, 5000, 10000)
 DEFAULT_WARMUP_MILESTONES: tuple[int, ...] = (0, 200, 1000)
 DEFAULT_K_VALUES: tuple[int, ...] = (0, 1, 2, 4)
+DEFAULT_EPISODES_PER_UPDATE = 8
+DEFAULT_TRAIN_BATCH_SIZE = 4
+DEFAULT_LENGTH_BUCKET_MULTIPLE = 512
 
 ARCH_DEFAULTS: dict[str, dict[str, float]] = {
     "qwen": {"lr": 1e-4, "weight_decay": 0.01},
@@ -193,7 +203,14 @@ def save_model_weights(model: nn.Module, arch: str, target_dir: Path) -> Path:
 def load_model_weights(model: nn.Module, arch: str, weights_dir: Path) -> None:
     """Load saved weights into an existing model instance."""
     if arch == "qwen":
-        model.load_adapter_and_head(weights_dir)  # type: ignore[operator]
+        if getattr(model, "lora_mode", None) == "full_rslora":
+            adapter_config = json.loads((weights_dir / "adapter_config.json").read_text(encoding="utf-8"))
+            if adapter_config.get("use_rslora"):
+                model.load_adapter_and_head(weights_dir)  # type: ignore[operator]
+            else:
+                model.initialize_rslora_from_handoff(weights_dir)  # type: ignore[operator]
+        else:
+            model.load_adapter_and_head(weights_dir)  # type: ignore[operator]
     elif arch == "scratch":
         model.load_weights(weights_dir)  # type: ignore[operator]
     else:
@@ -230,6 +247,23 @@ def compute_model_config_sha256(model: nn.Module, arch: str) -> str:
         h.update(json.dumps(cfg.to_dict(), sort_keys=True).encode("utf-8"))
     if hasattr(model, "lora_mode"):
         h.update(str(getattr(model, "lora_mode")).encode("utf-8"))
+    lora_config = getattr(model, "lora_config", None)
+    # Preserve the legacy handoff hash so existing run checkpoints remain
+    # resumable. Non-default adapter layouts must bind every shape/scaling
+    # choice into the hash.
+    if lora_config is not None and (
+        getattr(model, "lora_mode", "handoff") != "handoff"
+        or getattr(lora_config, "r", 8) != 8
+        or getattr(lora_config, "lora_alpha", 16) != 16
+        or getattr(lora_config, "use_rslora", False)
+    ):
+        h.update(json.dumps({
+            "r": getattr(lora_config, "r", None),
+            "lora_alpha": getattr(lora_config, "lora_alpha", None),
+            "use_rslora": getattr(lora_config, "use_rslora", False),
+            "target_modules": sorted(getattr(lora_config, "target_modules", []) or []),
+            "layers_to_transform": getattr(lora_config, "layers_to_transform", None),
+        }, sort_keys=True).encode("utf-8"))
     return h.hexdigest()
 
 
@@ -484,7 +518,7 @@ def load_rolling_checkpoint(
     trainer_state = torch.load(ckpt_dir / "trainer_state.pt", map_location="cpu", weights_only=False)
 
     saved_hashes = trainer_state.get("hashes", {})
-    for key in ("snapshot_sha256", "model_config_sha256", "tokenizer_sha256"):
+    for key in ("snapshot_sha256", "model_config_sha256", "tokenizer_sha256", "scratch_vocab_map_sha256"):
         if saved_hashes.get(key) != expected_hashes.get(key):
             raise ValueError(
                 f"Resume hash mismatch for {key}: checkpoint={saved_hashes.get(key)!r}, "
@@ -656,11 +690,15 @@ def build_default_model_and_tokenizer(
     device: torch.device,
     model_path: Optional[str] = None,
     lora_mode: LoraMode = "handoff",
+    lora_r: Optional[int] = None,
+    lora_alpha: Optional[int] = None,
     gradient_checkpointing: bool = True,
+    scratch_vocab_map: Optional[Path] = None,
 ) -> tuple[nn.Module, Any]:
     """Instantiate the production Qwen or Scratch model and Qwen2.5 tokenizer."""
     resolved_qwen_path = resolve_qwen_model_path(model_path)
     tokenizer = load_qwen_tokenizer(resolved_qwen_path, local_files_only=True)
+    tokenizer = bind_scratch_vocab_map(tokenizer, scratch_vocab_map, arch=arch)
 
     if arch == "qwen":
         torch_dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
@@ -668,6 +706,8 @@ def build_default_model_and_tokenizer(
             tokenizer=tokenizer,
             model_path=resolved_qwen_path,
             lora_mode=lora_mode,
+            lora_r=lora_r,
+            lora_alpha=lora_alpha,
             torch_dtype=torch_dtype,
             head_dtype=torch.float32,
             adapter_dtype=torch.float32,
@@ -680,6 +720,7 @@ def build_default_model_and_tokenizer(
 
     if arch == "scratch":
         model = ScratchQwen2Classifier(
+            config=create_scratch_qwen2_config(vocab_size=len(tokenizer)) if scratch_vocab_map is not None else None,
             tokenizer=tokenizer,
             torch_dtype=torch.float32,
             head_dtype=torch.float32,
@@ -689,6 +730,66 @@ def build_default_model_and_tokenizer(
         return model, tokenizer
 
     raise ValueError(f"Unsupported arch {arch!r}")
+
+
+def resolve_training_batching(
+    batch_size: Optional[int],
+    grad_accum: Optional[int],
+    length_bucket_multiple: Optional[int],
+    *,
+    saved: Optional[Mapping[str, Any]] = None,
+) -> tuple[int, int, int]:
+    """Use checkpoint batching on resume and eight episodes per update by default."""
+    if saved is not None:
+        expected = (
+            int(saved.get("batch_size", 1)),
+            int(saved.get("grad_accum", DEFAULT_EPISODES_PER_UPDATE)),
+            int(saved.get("length_bucket_multiple", 0)),
+        )
+        for key, requested, original in zip(
+            ("batch_size", "grad_accum", "length_bucket_multiple"),
+            (batch_size, grad_accum, length_bucket_multiple),
+            expected,
+        ):
+            # A bucket has no effect when every episode already runs alone.
+            if key == "length_bucket_multiple" and expected[0] == 1:
+                continue
+            if requested is not None and requested != original:
+                raise ValueError(f"Resume {key} mismatch: requested {requested}, checkpoint uses {original}")
+        return expected
+
+    if batch_size is None:
+        batch_size = DEFAULT_TRAIN_BATCH_SIZE if grad_accum is None else 1
+    if grad_accum is None:
+        if batch_size < 1 or DEFAULT_EPISODES_PER_UPDATE % batch_size:
+            raise ValueError("Specify both batch_size and grad_accum for a custom effective batch size")
+        grad_accum = DEFAULT_EPISODES_PER_UPDATE // batch_size
+    if batch_size < 1 or grad_accum < 1:
+        raise ValueError("batch_size and grad_accum must be >= 1")
+    bucket = DEFAULT_LENGTH_BUCKET_MULTIPLE if length_bucket_multiple is None else length_bucket_multiple
+    if bucket < 0:
+        raise ValueError("length_bucket_multiple must be >= 0")
+    return batch_size, grad_accum, bucket if batch_size > 1 else 0
+
+
+def collate_length_bucket(
+    sequences: Sequence[torch.Tensor],
+    *,
+    pad_token_id: int,
+    multiple: int,
+    max_seq_len: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Pad one independent query per row without shifting its position IDs."""
+    longest = max(seq.numel() for seq in sequences)
+    if longest > max_seq_len:
+        raise ValueError(f"Episode length {longest} exceeds max_seq_len={max_seq_len}")
+    width = min(math.ceil(longest / multiple) * multiple, max_seq_len)
+    input_ids = sequences[0].new_full((len(sequences), width), pad_token_id)
+    attention_mask = torch.zeros_like(input_ids)
+    for index, seq in enumerate(sequences):
+        input_ids[index, :seq.numel()] = seq
+        attention_mask[index, :seq.numel()] = 1
+    return input_ids, attention_mask
 
 
 def run_training(
@@ -707,8 +808,9 @@ def run_training(
     eval_interval: Optional[int] = None,
     ckpt_interval: int = 250,
     milestones: Optional[Sequence[int]] = None,
-    batch_size: int = 1,
-    grad_accum: int = 8,
+    batch_size: Optional[int] = None,
+    grad_accum: Optional[int] = None,
+    length_bucket_multiple: Optional[int] = None,
     k_values: Sequence[int] = DEFAULT_K_VALUES,
     val_k_values: Optional[Sequence[int]] = None,
     val_roots_per_variant: int = 32,
@@ -723,10 +825,14 @@ def run_training(
     gpu: int = 0,
     model_path: Optional[str] = None,
     lora_mode: LoraMode = "handoff",
+    lora_r: Optional[int] = None,
+    lora_alpha: Optional[int] = None,
     gradient_checkpointing: bool = True,
     verify_manifest: bool = True,
     heartbeat_interval: int = 10,
     explicit_variants: Optional[Sequence[str]] = None,
+    causal_demo_supervision: Optional[bool] = None,
+    scratch_vocab_map: Optional[Path] = None,
     model: Optional[nn.Module] = None,
     tokenizer: Any = None,
     device: Optional[torch.device] = None,
@@ -734,13 +840,24 @@ def run_training(
     """Execute or resume a long-study training phase."""
     if arch not in ARCH_DEFAULTS:
         raise ValueError(f"Unsupported arch {arch!r}; expected 'qwen' or 'scratch'")
+    if scratch_vocab_map is not None and arch != "scratch":
+        raise ValueError("--scratch-vocab-map is only supported for Scratch")
     if phase not in ("warmup", "main", "extend"):
         raise ValueError(f"Unsupported phase {phase!r}; expected warmup|main|extend")
-    if batch_size < 1 or grad_accum < 1:
-        raise ValueError("batch_size and grad_accum must be >= 1")
+    do_resume = bool(resume or resume_from is not None)
+    requested_batching = (batch_size, grad_accum, length_bucket_multiple)
+    if not do_resume:
+        batch_size, grad_accum, length_bucket_multiple = resolve_training_batching(*requested_batching)
 
     eff_max_steps = int(
         max_steps if max_steps is not None else (1000 if phase == "warmup" else 10000)
+    )
+    # On a resume, keep the scheduler horizon saved in the original run but
+    # allow a caller to continue past it at the scheduler's clamped floor LR.
+    # This is used for a controlled budget-only extension from the 10k slot.
+    eff_train_limit = max(
+        eff_max_steps,
+        int(stop_at_step) if do_resume and stop_at_step is not None else eff_max_steps,
     )
     eff_eval_interval = int(
         eval_interval if eval_interval is not None else (100 if phase == "warmup" else 500)
@@ -779,10 +896,18 @@ def run_training(
             device=eff_device,
             model_path=model_path,
             lora_mode=lora_mode,
+            lora_r=lora_r,
+            lora_alpha=lora_alpha,
             gradient_checkpointing=gradient_checkpointing,
+            scratch_vocab_map=scratch_vocab_map,
         )
         model = model if model is not None else built_model
         tokenizer = tokenizer if tokenizer is not None else built_tok
+    tokenizer = bind_scratch_vocab_map(tokenizer, scratch_vocab_map, arch=arch)
+    if scratch_vocab_map is not None:
+        if not isinstance(model, ScratchQwen2Classifier) or model.config.vocab_size != len(tokenizer):
+            raise ValueError("Scratch model must use an embedding sized to the supplied vocabulary map")
+        model.tokenizer = tokenizer
     model_load_seconds = time.perf_counter() - t_load_start
 
     model = model.to(eff_device)
@@ -824,7 +949,6 @@ def run_training(
     )
 
     # Fresh phase initialization from --init-weights-dir (when NOT resuming).
-    do_resume = bool(resume or resume_from is not None)
     if not do_resume and init_weights_dir is not None:
         load_model_weights(model, arch, Path(init_weights_dir))
 
@@ -857,11 +981,10 @@ def run_training(
         "snapshot_dir": str(snap_dir),
         "init_weights_dir": str(init_weights_dir) if init_weights_dir else None,
         "max_steps": eff_max_steps,
+        "continuation_target_step": eff_train_limit if eff_train_limit > eff_max_steps else None,
         "eval_interval": eff_eval_interval,
         "ckpt_interval": int(ckpt_interval),
         "milestones": eff_milestones,
-        "batch_size": int(batch_size),
-        "grad_accum": int(grad_accum),
         "k_values": eff_k_values,
         "val_k_values": eff_val_k_values,
         "val_roots_per_variant": int(val_roots_per_variant),
@@ -872,7 +995,16 @@ def run_training(
         "min_lr_ratio": float(min_lr_ratio),
         "warmup_steps": warmup_steps,
         "max_grad_norm": float(max_grad_norm),
+        "lora_mode": lora_mode if arch == "qwen" else None,
+        "lora_r": lora_r if arch == "qwen" else None,
+        "lora_alpha": lora_alpha if arch == "qwen" else None,
     }
+    if scratch_vocab_map is not None:
+        hashes["scratch_vocab_map_sha256"] = tokenizer.token_map_sha256
+        run_config.update(
+            scratch_vocab_map_path=str(Path(scratch_vocab_map).resolve()),
+            scratch_vocab_map_sha256=tokenizer.token_map_sha256,
+        )
 
     completed_steps = 0
     total_tokens_processed = 0
@@ -899,6 +1031,17 @@ def run_training(
             sampler=sampler,
             expected_hashes=hashes,
         )
+        batch_size, grad_accum, length_bucket_multiple = resolve_training_batching(
+            *requested_batching, saved=restored.get("run_config", {})
+        )
+        saved_objective = bool(restored.get("run_config", {}).get("causal_demo_supervision", False))
+        if causal_demo_supervision is not None and causal_demo_supervision != saved_objective:
+            raise ValueError("Resume mismatch for causal demonstration supervision")
+        causal_demo_supervision = saved_objective
+        _, objective_sha = objective_signature(saved_objective)
+        saved_sha = restored.get("hashes", {}).get("training_objective_sha256")
+        if (saved_objective or saved_sha is not None) and saved_sha != objective_sha:
+            raise ValueError("Resume mismatch for the training objective fingerprint")
         completed_steps = int(restored["step"])
         total_tokens_processed = int(restored["total_tokens_processed"])
         total_episodes_processed = int(restored["total_episodes_processed"])
@@ -932,6 +1075,28 @@ def run_training(
         # Fresh run: ensure step_0 milestone is saved if requested or cloned from parent.
         if 0 in eff_milestones or init_weights_dir is not None:
             save_model_weights(model, arch, out_dir / "milestones" / "step_00000")
+
+    assert batch_size is not None and grad_accum is not None and length_bucket_multiple is not None
+    episodes_per_update = batch_size * grad_accum
+    bucketed = batch_size > 1 and length_bucket_multiple > 0
+    dense = bool(causal_demo_supervision)
+    objective, objective_sha = objective_signature(dense)
+    if dense or "training_objective_sha256" in hashes:
+        hashes["training_objective_sha256"] = objective_sha
+    if dense and not getattr(tokenizer, "is_fast", False):
+        raise ValueError("Causal demonstration supervision requires a fast tokenizer with char offsets")
+    pad_token_id = getattr(tokenizer, "pad_token_id", None)
+    explicit_padding = batch_size > 1 and (bucketed or dense)
+    if explicit_padding and pad_token_id is None:
+        raise ValueError("Padded training requires a tokenizer pad token ID")
+    run_config.update(
+        batch_size=batch_size,
+        grad_accum=grad_accum,
+        length_bucket_multiple=length_bucket_multiple,
+        episodes_per_update=episodes_per_update,
+        causal_demo_supervision=dense,
+        training_objective=objective,
+    )
 
     # Install graceful SIGTERM / SIGINT handlers when running on main thread.
     stop_flag = {"requested": False, "signal": None}
@@ -968,6 +1133,7 @@ def run_training(
             "seed": int(seed),
             "step": int(completed_steps),
             "max_steps": eff_max_steps,
+            "target_steps": eff_train_limit,
             "total_tokens": int(total_tokens_processed),
             "total_episodes": int(total_episodes_processed),
             "tokens_per_sec": float(tokens_per_sec),
@@ -982,90 +1148,109 @@ def run_training(
     _write_heartbeat("running", tokens_per_sec=0.0)
 
     try:
-        while completed_steps < eff_max_steps and not stop_flag["requested"]:
+        while completed_steps < eff_train_limit and not stop_flag["requested"]:
             if stop_at_step is not None and completed_steps >= int(stop_at_step):
                 break
             step_t0 = time.perf_counter()
             sampler.set_step(completed_steps)
             optimizer.zero_grad(set_to_none=True)
 
-            raw_loss_sum = 0.0
+            samples = [sampler.sample_episode() for _ in range(episodes_per_update)]
+            input_hashes = [str(meta["input_sha256"]) for _, _, meta in samples]
+            variants_this_step = [str(meta["variant"]) for _, _, meta in samples]
+            k_this_step = [int(meta["k"]) for _, _, meta in samples]
+            unique_roots_seen.update(str(meta["root_id"]) for _, _, meta in samples)
+            unique_families_seen.update(str(meta["family_id"]) for _, _, meta in samples)
+
+            # Sort only inside this optimizer update. No examples carry across
+            # updates, so sampler checkpoints need no extra buffer state.
+            order = list(range(episodes_per_update))
+            sequences = []
+            supervised = []
+            if dense or bucketed or batch_size == 1:
+                for prompt, _, meta in samples:
+                    if dense:
+                        episode = encode_supervised_episode(tokenizer, prompt, num_demos=int(meta["k"]))
+                        supervised.append(episode)
+                        ids = episode.input_ids
+                    else:
+                        ids = tokenizer(prompt, return_tensors="pt", padding=False, truncation=False)["input_ids"][0]
+                    if ids.numel() > max_seq_len:
+                        raise ValueError(f"Episode length {ids.numel()} exceeds max_seq_len={max_seq_len}")
+                    sequences.append(ids)
+                if bucketed:
+                    order.sort(key=lambda index: sequences[index].numel())
+
+            loss_sum = torch.zeros((), device=eff_device)
+            query_loss_sum = torch.zeros_like(loss_sum) if dense else None
             tokens_this_step = 0
-            episodes_this_step = 0
-            input_hashes: list[str] = []
-            variants_this_step: list[str] = []
-            k_this_step: list[int] = []
-
-            for _micro in range(grad_accum):
-                if batch_size == 1:
-                    prompt_text, target_probs, meta = sampler.sample_episode()
-                    encoded = tokenizer(
-                        prompt_text,
-                        return_tensors="pt",
-                        padding=False,
-                        truncation=False,
+            padded_tokens_this_step = 0
+            microbatch_shapes = []
+            for offset in range(0, episodes_per_update, batch_size):
+                indices = order[offset:offset + batch_size]
+                if explicit_padding:
+                    batch_sequences = [sequences[index] for index in indices]
+                    input_ids, attention_mask = collate_length_bucket(
+                        batch_sequences,
+                        pad_token_id=pad_token_id,
+                        multiple=length_bucket_multiple if bucketed else 1,
+                        max_seq_len=max_seq_len,
                     )
-                    input_ids = encoded["input_ids"].to(eff_device)
-                    seq_len = int(input_ids.shape[1])
-                    if seq_len > max_seq_len:
-                        raise ValueError(
-                            f"Sampled episode token length {seq_len} exceeds max_seq_len={max_seq_len}"
-                        )
+                    tokens_this_step += sum(seq.numel() for seq in batch_sequences)
+                elif batch_size == 1:
+                    input_ids = sequences[indices[0]].unsqueeze(0)
                     attention_mask = None
-                    targets = torch.as_tensor(
-                        target_probs, dtype=torch.float32, device=eff_device
-                    ).unsqueeze(0)
-
-                    tokens_this_step += seq_len
-                    episodes_this_step += 1
-                    input_hashes.append(str(meta["input_sha256"]))
-                    variants_this_step.append(str(meta["variant"]))
-                    k_this_step.append(int(meta["k"]))
-                    unique_roots_seen.add(str(meta["root_id"]))
-                    unique_families_seen.add(str(meta["family_id"]))
+                    tokens_this_step += input_ids.numel()
                 else:
-                    batch_prompts: list[str] = []
-                    batch_targets: list[np.ndarray] = []
-                    for _b in range(batch_size):
-                        prompt_text, target_probs, meta = sampler.sample_episode()
-                        batch_prompts.append(prompt_text)
-                        batch_targets.append(target_probs)
-                        episodes_this_step += 1
-                        input_hashes.append(str(meta["input_sha256"]))
-                        variants_this_step.append(str(meta["variant"]))
-                        k_this_step.append(int(meta["k"]))
-                        unique_roots_seen.add(str(meta["root_id"]))
-                        unique_families_seen.add(str(meta["family_id"]))
+                    # Resume compatibility for pre-bucket checkpoints that
+                    # explicitly used multiple rows per microbatch.
                     encoded = tokenizer(
-                        batch_prompts,
-                        return_tensors="pt",
-                        padding=True,
-                        truncation=False,
+                        [samples[index][0] for index in indices],
+                        return_tensors="pt", padding=True, truncation=False,
                     )
-                    seq_len = int(encoded["input_ids"].shape[1])
-                    if seq_len > max_seq_len:
-                        raise ValueError(
-                            f"Batch episode token length {seq_len} exceeds max_seq_len={max_seq_len}"
-                        )
-                    input_ids = encoded["input_ids"].to(eff_device)
-                    attention_mask = encoded["attention_mask"].to(eff_device)
-                    targets = torch.as_tensor(
-                        np.stack(batch_targets, axis=0),
-                        dtype=torch.float32,
-                        device=eff_device,
-                    )
-                    tokens_this_step += int(encoded["attention_mask"].sum().item())
+                    input_ids, attention_mask = encoded["input_ids"], encoded["attention_mask"]
+                    if input_ids.shape[1] > max_seq_len:
+                        raise ValueError(f"Batch length {input_ids.shape[1]} exceeds max_seq_len={max_seq_len}")
+                    tokens_this_step += int(attention_mask.sum().item())
 
-                out = model(
-                    input_ids=input_ids,
-                    attention_mask=attention_mask,
-                    target_probs=targets,
+                padded_tokens_this_step += input_ids.numel()
+                microbatch_shapes.append(list(input_ids.shape))
+                targets = torch.as_tensor(
+                    np.stack([samples[index][1] for index in indices]),
+                    dtype=torch.float32,
+                    device=eff_device,
                 )
-                if out.loss is None or not torch.isfinite(out.loss):
-                    raise RuntimeError(f"Non-finite training loss at step {completed_steps + 1}")
-                raw_loss_sum += float(out.loss.detach().item())
-                scaled_loss = out.loss / float(grad_accum)
-                scaled_loss.backward()
+                inputs = {
+                    "input_ids": input_ids.to(eff_device),
+                    "attention_mask": attention_mask.to(eff_device) if attention_mask is not None else None,
+                    "target_probs": targets,
+                }
+                if bucketed:
+                    inputs["right_padded"] = True
+                if dense:
+                    positions, labels = collate_demo_targets([supervised[index] for index in indices], eff_device)
+                    inputs.update(demo_positions=positions, demo_labels=labels)
+                out = model(**inputs)
+                if out.loss is None:
+                    raise RuntimeError(f"Missing training loss at step {completed_steps + 1}")
+                if query_loss_sum is not None:
+                    if out.query_loss is None:
+                        raise RuntimeError("Demo-supervised model did not return query loss")
+                    query_loss_sum += out.query_loss.detach() * len(indices)
+                # The model's soft CE is a mean over episodes. Each of
+                # those episodes gets weight 1 / episodes_per_update.
+                loss_sum += out.loss.detach() * len(indices)
+                (out.loss * (len(indices) / episodes_per_update)).backward()
+
+            mean_train_loss = float(loss_sum.item()) / episodes_per_update
+            query_trace = {}
+            if query_loss_sum is not None:
+                query_nll = float(query_loss_sum.item()) / episodes_per_update
+                if not math.isfinite(query_nll):
+                    raise RuntimeError(f"Non-finite query loss at step {completed_steps + 1}")
+                query_trace = {"train_query_nll": query_nll, "demo_targets_this_step": sum(k_this_step)}
+            if not math.isfinite(mean_train_loss):
+                raise RuntimeError(f"Non-finite training loss at step {completed_steps + 1}")
 
             current_lr = float(optimizer.param_groups[0]["lr"])
             if max_grad_norm > 0.0:
@@ -1077,10 +1262,11 @@ def run_training(
             completed_steps += 1
             sampler.set_step(completed_steps)
             total_tokens_processed += tokens_this_step
-            total_episodes_processed += episodes_this_step
-            mean_train_loss = raw_loss_sum / float(grad_accum)
+            total_episodes_processed += episodes_per_update
             last_train_loss = mean_train_loss
 
+            if eff_device.type == "cuda":
+                torch.cuda.synchronize(eff_device)
             step_dt = max(1e-9, time.perf_counter() - step_t0)
             elapsed_wall = prior_wall_seconds + (time.perf_counter() - session_start_wall)
             elapsed_gpu = prior_gpu_seconds + (time.perf_counter() - session_start_wall)
@@ -1091,7 +1277,10 @@ def run_training(
                     "step": int(completed_steps),
                     "lr": current_lr,
                     "train_loss": float(mean_train_loss),
+                    **query_trace,
                     "tokens_this_step": int(tokens_this_step),
+                    "padded_tokens_this_step": int(padded_tokens_this_step),
+                    "microbatch_shapes": microbatch_shapes,
                     "total_tokens": int(total_tokens_processed),
                     "total_episodes": int(total_episodes_processed),
                     "unique_roots": len(unique_roots_seen),
@@ -1114,7 +1303,7 @@ def run_training(
 
             is_eval_step = (
                 (eff_eval_interval > 0 and completed_steps % eff_eval_interval == 0)
-                or completed_steps == eff_max_steps
+                or completed_steps == eff_train_limit
             )
             if is_eval_step:
                 val_metrics = evaluate_val_panel(
@@ -1146,7 +1335,7 @@ def run_training(
             hit_stop_at = stop_at_step is not None and completed_steps >= int(stop_at_step)
             is_ckpt_step = (
                 (ckpt_interval > 0 and completed_steps % ckpt_interval == 0)
-                or completed_steps == eff_max_steps
+                or completed_steps == eff_train_limit
                 or hit_stop_at
                 or stop_flag["requested"]
             )
@@ -1188,8 +1377,8 @@ def run_training(
 
         final_status = (
             "interrupted_checkpointed"
-            if (stop_flag["requested"] or (stop_at_step is not None and completed_steps < eff_max_steps))
-            and completed_steps < eff_max_steps
+            if (stop_flag["requested"] or (stop_at_step is not None and completed_steps < eff_train_limit))
+            and completed_steps < eff_train_limit
             else "completed"
         )
         total_wall = prior_wall_seconds + (time.perf_counter() - session_start_wall)
@@ -1213,6 +1402,7 @@ def run_training(
             "seed": int(seed),
             "step": int(completed_steps),
             "max_steps": eff_max_steps,
+            "target_steps": eff_train_limit,
             "total_tokens_processed": int(total_tokens_processed),
             "total_episodes_processed": int(total_episodes_processed),
             "unique_roots_seen": len(unique_roots_seen),
@@ -1255,17 +1445,25 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--resume", action="store_true")
     p.add_argument("--resume-from", type=Path, default=None)
     p.add_argument("--max-steps", type=int, default=None)
+    p.add_argument("--stop-at-step", type=int, default=None)
     p.add_argument("--eval-interval", type=int, default=None)
     p.add_argument("--ckpt-interval", type=int, default=250)
     p.add_argument("--milestones", type=int, nargs="*", default=None)
-    p.add_argument("--batch-size", type=int, default=1)
-    p.add_argument("--grad-accum", type=int, default=8)
+    p.add_argument("--batch-size", type=int, default=None, help="Default 4 for new runs")
+    p.add_argument("--grad-accum", type=int, default=None,
+                   help="Default 8 divided by batch size. Setting only this option uses batch size 1")
+    p.add_argument("--length-bucket-multiple", type=int, default=None,
+                   help="Default 512 for batched fresh runs. Use 0 for legacy dynamic padding")
     p.add_argument("--k-values", type=int, nargs="+", default=list(DEFAULT_K_VALUES))
     p.add_argument("--val-k-values", type=int, nargs="+", default=None)
     p.add_argument("--val-roots-per-variant", type=int, default=32)
     p.add_argument("--val-seed", type=int, default=0)
     p.add_argument("--max-seq-len", type=int, default=32768)
     p.add_argument("--notation", choices=["san", "uci"], default="san")
+    p.add_argument(
+        "--causal-demo-supervision", action=argparse.BooleanOptionalAction, default=None,
+        help="Add a W/D/L target at each existing pre-outcome demo marker",
+    )
     p.add_argument("--lr", type=float, default=None)
     p.add_argument("--weight-decay", type=float, default=None)
     p.add_argument("--min-lr-ratio", type=float, default=0.1)
@@ -1273,7 +1471,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-grad-norm", type=float, default=1.0)
     p.add_argument("--gpu", type=int, default=0)
     p.add_argument("--model-path", type=str, default=None)
-    p.add_argument("--lora-mode", choices=["handoff", "full_lora"], default="handoff")
+    p.add_argument("--scratch-vocab-map", type=Path, default=None)
+    p.add_argument("--lora-mode", choices=["handoff", "full_lora", "full_rslora"], default="handoff")
+    p.add_argument("--lora-r", type=int, default=None)
+    p.add_argument("--lora-alpha", type=int, default=None)
     p.add_argument("--heartbeat-interval", type=int, default=10)
     p.add_argument("--no-gradient-checkpointing", action="store_true")
     p.add_argument("--no-verify-manifest", action="store_true")
@@ -1298,11 +1499,13 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         resume=args.resume,
         resume_from=args.resume_from,
         max_steps=args.max_steps,
+        stop_at_step=args.stop_at_step,
         eval_interval=args.eval_interval,
         ckpt_interval=args.ckpt_interval,
         milestones=args.milestones,
         batch_size=args.batch_size,
         grad_accum=args.grad_accum,
+        length_bucket_multiple=args.length_bucket_multiple,
         k_values=args.k_values,
         val_k_values=args.val_k_values,
         val_roots_per_variant=args.val_roots_per_variant,
@@ -1317,10 +1520,14 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         gpu=args.gpu,
         model_path=args.model_path,
         lora_mode=args.lora_mode,
+        lora_r=args.lora_r,
+        lora_alpha=args.lora_alpha,
         gradient_checkpointing=not args.no_gradient_checkpointing,
         verify_manifest=not args.no_verify_manifest,
         heartbeat_interval=args.heartbeat_interval,
         explicit_variants=args.variants,
+        causal_demo_supervision=args.causal_demo_supervision,
+        scratch_vocab_map=args.scratch_vocab_map,
     )
     print(json.dumps({"status": summary["status"], "step": summary["step"], "best_val_nll": summary["best_val_nll"]}))
 
