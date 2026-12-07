@@ -203,7 +203,7 @@ To preserve archive headroom without changing the planned analysis, already-writ
 
 ### Phase 4: controlled ablations
 
-The causal per-demo W/D/L loss is implemented behind `--causal-demo-supervision` in [demo_supervision.py](chess_icl_v2/models/demo_supervision.py) and the trainer. It masks each demo's outcome until after its prediction point, averages the K+1 outcome losses within an episode, logs query-only NLL, and binds the objective into resume validation. CPU coverage passed; **no GPU comparison has been run**.
+The causal per-demo W/D/L loss is implemented behind `--causal-demo-supervision` in [demo_supervision.py](chess_icl_v2/models/demo_supervision.py) and the trainer. It masks each demo's outcome until after its prediction point, averages the K+1 outcome losses within an episode, logs query-only NLL, and binds the objective into resume validation. CPU coverage passed. A matched Scratch K≤4 seed-123 Phase 4 training run is now active, using the same warmup, data and batch geometry as P0, with fixed 2,500-step checkpoints; its test comparison is pending.
 
 The Qwen all-linear rank-16 rsLoRA mode and extension path are implemented. The exact archived Slot 6 checkpoint and tokenizer hashes were reconstructed in the original Torch 2.15 / Transformers 5.24 / PEFT 0.22 runtime, and the saved optimizer is at step 10,000 with learning rate 1e-5. The budget-only extension and rsLoRA training comparisons have **not** started. The isolated Scratch vocabulary-pruning path retains 309 of 152,064 Qwen BPE rows, with exact tokenization parity across 179,073 archived test prompts and zero OOVs in the audited support. A synthetic warmup conversion preserved CPU logits; no real pruned-vocabulary model has been trained or evaluated.
 
