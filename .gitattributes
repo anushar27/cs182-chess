@@ -1,0 +1,4 @@
+# Preserve byte-exact CSV evidence, including the original CRLF terminators.
+results/published/paper-closure/evidence/**/*.csv -text whitespace=cr-at-eol
+# Matplotlib SVG path geometry contains intentional trailing separators.
+results/published/paper-closure/evidence/**/*.svg -text whitespace=-blank-at-eol

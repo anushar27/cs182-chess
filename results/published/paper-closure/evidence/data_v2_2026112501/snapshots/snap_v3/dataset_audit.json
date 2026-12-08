@@ -1,0 +1,1043 @@
+{
+  "passed": true,
+  "n_errors": 0,
+  "errors": [],
+  "per_variant": {
+    "antichess": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3584,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.24051339285714285,
+          "target_mean": [
+            0.48891775948660715,
+            0.019321986607142856,
+            0.49176025390625
+          ],
+          "target_std": [
+            0.3447679633843677,
+            0.051600531976314534,
+            0.34522903314558806
+          ]
+        },
+        "val": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.296875,
+          "target_mean": [
+            0.497802734375,
+            0.03271484375,
+            0.469482421875
+          ],
+          "target_std": [
+            0.33623677607062397,
+            0.12608533791013563,
+            0.33671931291077334
+          ]
+        },
+        "test": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.2265625,
+          "target_mean": [
+            0.49951171875,
+            0.014404296875,
+            0.486083984375
+          ],
+          "target_std": [
+            0.3342751469764218,
+            0.023729413797924197,
+            0.33634170345317127
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "blocked_squares": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3567,
+          "white_frac": 0.5001401738155312,
+          "black_frac": 0.4998598261844688,
+          "equal_material_frac": 0.34650967199327165,
+          "target_mean": [
+            0.2154296327446033,
+            0.5725574712643678,
+            0.21201289599102888
+          ],
+          "target_std": [
+            0.18797447980207366,
+            0.25584660195315373,
+            0.18175330261107256
+          ]
+        },
+        "val": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.421875,
+          "target_mean": [
+            0.212890625,
+            0.58203125,
+            0.205078125
+          ],
+          "target_std": [
+            0.17603063906227198,
+            0.2696727436577063,
+            0.16904406886015513
+          ]
+        },
+        "test": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.3125,
+          "target_mean": [
+            0.208251953125,
+            0.567626953125,
+            0.22412109375
+          ],
+          "target_std": [
+            0.16693346206768747,
+            0.24938208988216817,
+            0.18815435034846711
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "dark_square_immunity": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3454,
+          "white_frac": 0.5026056745801969,
+          "black_frac": 0.4973943254198031,
+          "equal_material_frac": 0.5526925303995368,
+          "target_mean": [
+            0.5037004198031269,
+            0.008197017950202664,
+            0.48810256224667053
+          ],
+          "target_std": [
+            0.21366870701379234,
+            0.03322487384657295,
+            0.21323542907691156
+          ]
+        },
+        "val": {
+          "n_positions": 119,
+          "white_frac": 0.5126050420168067,
+          "black_frac": 0.4873949579831933,
+          "equal_material_frac": 0.5714285714285714,
+          "target_mean": [
+            0.5152310924369747,
+            0.007352941176470588,
+            0.47741596638655465
+          ],
+          "target_std": [
+            0.21615984340021754,
+            0.0170470928226024,
+            0.21517274494053046
+          ]
+        },
+        "test": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.5390625,
+          "target_mean": [
+            0.51708984375,
+            0.01025390625,
+            0.47265625
+          ],
+          "target_std": [
+            0.21850081283453063,
+            0.036248100494077076,
+            0.21763106683100186
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "diagonal_rook": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3536,
+          "white_frac": 0.501131221719457,
+          "black_frac": 0.498868778280543,
+          "equal_material_frac": 0.3331447963800905,
+          "target_mean": [
+            0.3017710690045249,
+            0.40392569287330315,
+            0.29430323812217196
+          ],
+          "target_std": [
+            0.2162684485437232,
+            0.25827295380840953,
+            0.20653762076466
+          ]
+        },
+        "val": {
+          "n_positions": 127,
+          "white_frac": 0.5039370078740157,
+          "black_frac": 0.49606299212598426,
+          "equal_material_frac": 0.4409448818897638,
+          "target_mean": [
+            0.3097933070866142,
+            0.3956692913385827,
+            0.2945374015748031
+          ],
+          "target_std": [
+            0.2060248272022303,
+            0.25123405046310143,
+            0.19535387101365523
+          ]
+        },
+        "test": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.1953125,
+          "target_mean": [
+            0.323486328125,
+            0.347412109375,
+            0.3291015625
+          ],
+          "target_std": [
+            0.2349468883395215,
+            0.24151308232763352,
+            0.2374131696485235
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "extended_pawn": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3548,
+          "white_frac": 0.5011273957158963,
+          "black_frac": 0.49887260428410374,
+          "equal_material_frac": 0.3672491544532131,
+          "target_mean": [
+            0.4116139374295378,
+            0.18490170518602028,
+            0.40348435738444194
+          ],
+          "target_std": [
+            0.21505249229961604,
+            0.2033074911529383,
+            0.21189080120486792
+          ]
+        },
+        "val": {
+          "n_positions": 127,
+          "white_frac": 0.5039370078740157,
+          "black_frac": 0.49606299212598426,
+          "equal_material_frac": 0.4015748031496063,
+          "target_mean": [
+            0.42937992125984253,
+            0.1705216535433071,
+            0.4000984251968504
+          ],
+          "target_std": [
+            0.2161584607821547,
+            0.19417878264514185,
+            0.20134419143028895
+          ]
+        },
+        "test": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.4765625,
+          "target_mean": [
+            0.412353515625,
+            0.177490234375,
+            0.41015625
+          ],
+          "target_std": [
+            0.18116994602612524,
+            0.19894794683324535,
+            0.18664355180312953
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "forward_pawn_capture": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3546,
+          "white_frac": 0.5002820078962211,
+          "black_frac": 0.4997179921037789,
+          "equal_material_frac": 0.3392554991539763,
+          "target_mean": [
+            0.3826847151720248,
+            0.23846411449520585,
+            0.3788511703327693
+          ],
+          "target_std": [
+            0.20783276217263594,
+            0.21235657911578626,
+            0.2067004171977516
+          ]
+        },
+        "val": {
+          "n_positions": 126,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.3333333333333333,
+          "target_mean": [
+            0.4124503968253968,
+            0.19469246031746032,
+            0.39285714285714285
+          ],
+          "target_std": [
+            0.24600036702257047,
+            0.14626650687844778,
+            0.23370202892143552
+          ]
+        },
+        "test": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.4140625,
+          "target_mean": [
+            0.39208984375,
+            0.2177734375,
+            0.39013671875
+          ],
+          "target_std": [
+            0.19100162010104937,
+            0.17111593302968925,
+            0.19315149711879895
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "knight_army": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 255
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3507,
+          "white_frac": 0.5015682919874537,
+          "black_frac": 0.4984317080125463,
+          "equal_material_frac": 0.28885086968919305,
+          "target_mean": [
+            0.3093990590248075,
+            0.3954769033361848,
+            0.2951240376390077
+          ],
+          "target_std": [
+            0.2143746432588049,
+            0.2726182776348433,
+            0.19681057035666022
+          ]
+        },
+        "val": {
+          "n_positions": 126,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.373015873015873,
+          "target_mean": [
+            0.3427579365079365,
+            0.3531746031746032,
+            0.3040674603174603
+          ],
+          "target_std": [
+            0.20206095344045513,
+            0.2338293861244106,
+            0.17307314610154434
+          ]
+        },
+        "test": {
+          "n_positions": 124,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.3387096774193548,
+          "target_mean": [
+            0.3046875,
+            0.38356854838709675,
+            0.31174395161290325
+          ],
+          "target_std": [
+            0.2057876431116788,
+            0.28282318499457126,
+            0.20635473993406536
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "long_board": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3492,
+          "white_frac": 0.5017182130584192,
+          "black_frac": 0.49828178694158076,
+          "equal_material_frac": 0.3699885452462772,
+          "target_mean": [
+            0.3835015750286369,
+            0.23689862542955326,
+            0.37959979954180983
+          ],
+          "target_std": [
+            0.22891486876971096,
+            0.21551869230650328,
+            0.2230244444914922
+          ]
+        },
+        "val": {
+          "n_positions": 126,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.40476190476190477,
+          "target_mean": [
+            0.3777281746031746,
+            0.24702380952380953,
+            0.37524801587301587
+          ],
+          "target_std": [
+            0.22593157022524704,
+            0.22276740981919022,
+            0.23157206336641192
+          ]
+        },
+        "test": {
+          "n_positions": 121,
+          "white_frac": 0.5041322314049587,
+          "black_frac": 0.49586776859504134,
+          "equal_material_frac": 0.3884297520661157,
+          "target_mean": [
+            0.35485537190082644,
+            0.28202479338842973,
+            0.3631198347107438
+          ],
+          "target_std": [
+            0.2488954001150191,
+            0.2517520864295894,
+            0.24515107102175418
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "mobile_king": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3584,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.34793526785714285,
+          "target_mean": [
+            0.14311000279017858,
+            0.7146955217633929,
+            0.14219447544642858
+          ],
+          "target_std": [
+            0.16562892921459776,
+            0.2397829112581307,
+            0.15643209240055617
+          ]
+        },
+        "val": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.4765625,
+          "target_mean": [
+            0.129638671875,
+            0.725830078125,
+            0.14453125
+          ],
+          "target_std": [
+            0.1501794298204812,
+            0.21580802226565315,
+            0.14347162243911685
+          ]
+        },
+        "test": {
+          "n_positions": 126,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.3968253968253968,
+          "target_mean": [
+            0.14459325396825398,
+            0.7398313492063492,
+            0.11557539682539683
+          ],
+          "target_std": [
+            0.20228321174064376,
+            0.26501386761664386,
+            0.15862626808454466
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "piece_capture": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3558,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.31478358628442943,
+          "target_mean": [
+            0.28649346543001686,
+            0.4299026840921866,
+            0.2836038504777965
+          ],
+          "target_std": [
+            0.18309242200194856,
+            0.21248629952320786,
+            0.17752025096636548
+          ]
+        },
+        "val": {
+          "n_positions": 126,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.2777777777777778,
+          "target_mean": [
+            0.2718253968253968,
+            0.4489087301587302,
+            0.279265873015873
+          ],
+          "target_std": [
+            0.1769199982578925,
+            0.2244717666235241,
+            0.1791608712961704
+          ]
+        },
+        "test": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.296875,
+          "target_mean": [
+            0.2900390625,
+            0.439697265625,
+            0.270263671875
+          ],
+          "target_std": [
+            0.1704905847539567,
+            0.1983045658384268,
+            0.1676773382257903
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "short_knight": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3579,
+          "white_frac": 0.5001397038278849,
+          "black_frac": 0.49986029617211514,
+          "equal_material_frac": 0.34898016205644034,
+          "target_mean": [
+            0.3478276054763901,
+            0.3037248533109807,
+            0.3484475412126292
+          ],
+          "target_std": [
+            0.20472883160610655,
+            0.2303957754040976,
+            0.20171120510517035
+          ]
+        },
+        "val": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.3984375,
+          "target_mean": [
+            0.315673828125,
+            0.353759765625,
+            0.33056640625
+          ],
+          "target_std": [
+            0.18383626949816434,
+            0.25486398678530736,
+            0.17971337173631505
+          ]
+        },
+        "test": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.2578125,
+          "target_mean": [
+            0.3271484375,
+            0.34619140625,
+            0.32666015625
+          ],
+          "target_std": [
+            0.22967080814667348,
+            0.24691731536948247,
+            0.22537604802163558
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "standard": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3533,
+          "white_frac": 0.5012737050665157,
+          "black_frac": 0.4987262949334843,
+          "equal_material_frac": 0.3642796490234928,
+          "target_mean": [
+            0.3492693886215681,
+            0.30582189357486556,
+            0.34490871780356636
+          ],
+          "target_std": [
+            0.2054539452167252,
+            0.21981555869421876,
+            0.20056064961837522
+          ]
+        },
+        "val": {
+          "n_positions": 122,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.3360655737704918,
+          "target_mean": [
+            0.35860655737704916,
+            0.29969262295081966,
+            0.3417008196721312
+          ],
+          "target_std": [
+            0.2305515702730334,
+            0.23872346171896752,
+            0.22070763763586332
+          ]
+        },
+        "test": {
+          "n_positions": 124,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.4032258064516129,
+          "target_mean": [
+            0.33845766129032256,
+            0.33845766129032256,
+            0.3230846774193548
+          ],
+          "target_std": [
+            0.21985327246388403,
+            0.2665786301453581,
+            0.2130924163605542
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "straight_bishop": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3584,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.3814174107142857,
+          "target_mean": [
+            0.41201346261160715,
+            0.17838832310267858,
+            0.4095982142857143
+          ],
+          "target_std": [
+            0.20211311320534306,
+            0.1767769307597417,
+            0.20064488198628722
+          ]
+        },
+        "val": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.328125,
+          "target_mean": [
+            0.438720703125,
+            0.14208984375,
+            0.419189453125
+          ],
+          "target_std": [
+            0.22647500815205718,
+            0.12345600230942838,
+            0.2286583870212717
+          ]
+        },
+        "test": {
+          "n_positions": 128,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.328125,
+          "target_mean": [
+            0.40380859375,
+            0.17724609375,
+            0.4189453125
+          ],
+          "target_std": [
+            0.19928037400910797,
+            0.1725001669620314,
+            0.19900561132139552
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    },
+    "weakened_queen": {
+      "independent_demos": true,
+      "missing_files": [],
+      "source_game_id_overlaps": {},
+      "canonical_key_overlaps": {},
+      "leakage_findings": [],
+      "split_stats": {
+        "demo_train": {
+          "n_demos": 256
+        },
+        "demo_val": {
+          "n_demos": 64
+        },
+        "demo_test": {
+          "n_demos": 64
+        },
+        "train": {
+          "n_positions": 3526,
+          "white_frac": 0.500850822461713,
+          "black_frac": 0.499149177538287,
+          "equal_material_frac": 0.3618831537152581,
+          "target_mean": [
+            0.2867005813953488,
+            0.428335933068633,
+            0.28496348553601814
+          ],
+          "target_std": [
+            0.18738750743525742,
+            0.2249685716294828,
+            0.18161374788452625
+          ]
+        },
+        "val": {
+          "n_positions": 126,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.31746031746031744,
+          "target_mean": [
+            0.2864583333333333,
+            0.41592261904761907,
+            0.2976190476190476
+          ],
+          "target_std": [
+            0.19027990490932453,
+            0.2223159004380591,
+            0.2014762252957168
+          ]
+        },
+        "test": {
+          "n_positions": 126,
+          "white_frac": 0.5,
+          "black_frac": 0.5,
+          "equal_material_frac": 0.40476190476190477,
+          "target_mean": [
+            0.28422619047619047,
+            0.42063492063492064,
+            0.2951388888888889
+          ],
+          "target_std": [
+            0.16448669986690892,
+            0.22315751041619114,
+            0.18986420992350445
+          ]
+        }
+      },
+      "radius_two_audit": {
+        "passed": true,
+        "n_violations": 0,
+        "cross_split": 0,
+        "cross_family": 0,
+        "vs_demos": 0,
+        "vs_pilot": 0
+      }
+    }
+  }
+}

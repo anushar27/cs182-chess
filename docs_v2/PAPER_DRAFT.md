@@ -1,6 +1,6 @@
 # Demonstrations, Rule Exposure, and Outcome Prediction in Chess Variants
 
-**Working draft.** Results and text reflect the saved evidence as of December 7, 2026. Entries marked [TBD] require the closure experiments and final audit. The companion [results report](../PROJECT_RESULTS.md) records data lineage and the full numerical appendix.
+**Working draft.** Results and text reflect the saved evidence as of December 7, 2026. The release checklist records the remaining experiments and audit. The companion [results report](../PROJECT_RESULTS.md) records data lineage and the full numerical appendix.
 
 ## Abstract
 
@@ -60,7 +60,7 @@ Visible state features can reveal aspects of the task even with K=0. A family-di
 
 For all-rule models trained through K=8, the three-seed nine-rule NLL at K=0/4/8 was 0.9634/0.8986/0.8939 for Qwen and 0.9633/0.9093/0.9025 for Scratch. For seeds 123 and 456, paired gains from K=0 to K=8 were 0.0701 [0.0591, 0.0824] and 0.0594 [0.0471, 0.0742]. Gains from K=4 to K=8 were 0.0052 [0.0028, 0.0077] and 0.0071 [0.0036, 0.0107]. Three seeds offer limited information about seed variability.
 
-The K≤8 curriculum used about 139M tokens versus 87.6M for K≤4 in the new runs. **[TBD for release: three-seed K≤4 results and fixed-token checkpoints.]** On the same-prompt R256 cohort, Scratch scored 0.9471/0.8955/0.8872 and Qwen scored 0.9507/0.8816/0.8763 at K=0/4/8. Qwen closes 37.78% of estimated K=0 excess NLL at K=8 relative to the 0.7537 floor. [Replication and intervals](../PROJECT_RESULTS.md#phase-3-multi-seed-replication-and-controls) [Published Qwen R256 scores](../results/published/paper-closure/qwen_k8_r256.json)
+The K≤8 curriculum used about 139M tokens versus 87.6M for K≤4 in the new runs. The full K≤4 replication and fixed-token comparison remain open. On the same-prompt R256 cohort, Scratch scored 0.9471/0.8955/0.8872 and Qwen scored 0.9507/0.8816/0.8763 at K=0/4/8. Qwen closes 37.78% of estimated K=0 excess NLL at K=8 relative to the 0.7537 floor. [Replication and intervals](../PROJECT_RESULTS.md#phase-3-multi-seed-replication-and-controls) [Published Qwen R256 scores](../results/published/paper-closure/qwen_k8_r256.json)
 
 ### 4.4 Intervention controls
 
@@ -70,7 +70,7 @@ On the numbered-format panel, Qwen retained a clear full-shuffle penalty, while 
 
 ### 4.5 Unseen rule compositions
 
-On the separate 384-root compositional panel, Material macro NLL was 1.1354 [1.1043, 1.1676]. For seed-42 models, Qwen K≤4 scored 1.0264/1.0104/1.0300 and Scratch K≤4 1.0457/0.9791/0.9874 at K=0/4/8. Qwen K≤8 scored 1.0129/1.0048/1.0176, and Scratch K≤8 scored 1.0253/0.9869/0.9915. Each model beats Material at K=0, and K=8 loses some aggregate point improvement relative to K=4. The frozen test uses five draws and all four models passed the determinism check. These are single-seed results. **[TBD: replicated seeds, per-composition breakdown, calibration, and paired architecture contrasts.]** [Composition panel and controls](../PROJECT_RESULTS.md#phase-5-composition-and-scoped-polarity)
+On the separate 384-root compositional panel, Material macro NLL was 1.1354 [1.1043, 1.1676]. For seed-42 models, Qwen K≤4 scored 1.0264/1.0104/1.0300 and Scratch K≤4 1.0457/0.9791/0.9874 at K=0/4/8. Qwen K≤8 scored 1.0129/1.0048/1.0176, and Scratch K≤8 scored 1.0253/0.9869/0.9915. Each model beats Material at K=0, and K=8 loses some aggregate point improvement relative to K=4. The frozen test uses five draws and all four models passed the determinism check. These are single-seed results. The saved per-composition scores are available. Multi-seed comparisons and calibration remain open. [Composition panel and controls](../PROJECT_RESULTS.md#phase-5-composition-and-scoped-polarity)
 
 ## 5 Discussion and limitations
 
@@ -97,7 +97,7 @@ Future work can train on varied outcome polarity, finish the causal per-demo sup
 
 ## Tables and figures pending freeze
 
-[TBD: T1 dataset; T2 primary results and paired intervals; T3 interventions and calibration; T4 compositions. Six figures follow the shared plotting manifest after frozen artifacts and matched cohorts are verified.]
+The reproducible build currently generates two figures and two CSV tables from the committed aggregates. The remaining figures and tables depend on the release checklist. [Artifact build instructions](../results/published/paper-closure/)
 
 ## Release checklist
 

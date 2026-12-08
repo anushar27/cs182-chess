@@ -1,115 +1,127 @@
-# Fixed-policy win/draw/loss research pipeline
+# Demonstrations, Rule Exposure, and Outcome Prediction in Chess Variants
 
-> **Merged Long-Training Study (`chess_icl_v2/` v2.0.0):** The full dual-track long-training study (`K ∈ {0,1,2,4,8,16}`, Qwen2.5-7B LoRA vs. Scratch-Qwen2, `slot0`–`slot9`, non-neural baselines, causal controls, and R=256 hierarchical cluster bootstrap) is documented in [`README_v2.md`](README_v2.md), [`runs_v2/long_study/RESULTS_SUMMARY.md`](runs_v2/long_study/RESULTS_SUMMARY.md), and [`docs_v2/`](docs_v2/). Its runnable scripts and test suite live under `scripts_v2/` and `tests_v2/`. The earlier exploratory `chess_icl_v2` v0.1.0 snapshot referenced below is preserved in [`archive/updated_research_v2/`](archive/updated_research_v2/).
+Can example games improve win/draw/loss predictions when the rules are hidden?
+We measure predictions against empirical simulator rollouts under a fixed policy.
+Relevant demonstrations improve predictions after rule exposure. On nine rules
+held out from training, the Material baseline still leads both four-rule models.
 
-Predict empirical W/D/L probabilities for the **player to move**, under a fixed,
-versioned policy in an exact variant simulator. These probabilities do not estimate
-optimal or strong play. Full demonstration games plus the complete query state
-are the only model input; rule names/descriptions and query labels are excluded.
-Evaluation freezes all model and adapter weights.
+[Paper draft](docs_v2/PAPER_DRAFT.md) · [Full results and presentation](PROJECT_RESULTS.md) ·
+[Statistical audit](runs_v2/long_study/RIGOR_REPORT.md) · [Published paper artifacts](results/published/paper-closure/) · [Release audit](docs/PAPER_RELEASE_AUDIT.md)
 
-**Completed H100 study:** three primary Qwen-7B seeds and one all-rule exposure
-reference, 614 R32 roots, and 56 independent R256 test roots. The K1 experiment
-does **not demonstrate beneficial rule-specific ICL**: paired NLL gain is
-−0.034650 for familiar rules and −0.013547 for held-out rules; relevance advantages
-over matched foreign-rule context have intervals spanning zero. These are small
-exploratory results under the declared policy. See the [full study and intervals](docs/EXPLORATORY_STUDY.md),
-[publication snapshot](results/published/final-test-v2/), [CSV/LaTeX tables](tables/),
-and [figure captions](figures/README.md). All 51 tests and the complete prediction
-audit pass. Full raw data, predictions, traces and checkpoints are in the local
-research-artifact ZIP, with exact hashes in the snapshot.
+## Results
 
-Implementation lives in `chess_icl_v2/`. The original material-label package,
-scripts, tests, configurations and results are preserved in
-[`archive/legacy_material_labels/`](archive/README.md). Their material/centipawn targets
-and old accuracy numbers are not evidence for this experiment.
+Lower rule-macro negative log-likelihood (NLL) is better. Gains are NLL reductions.
+The paired intervals shown for K≤8 training use the two seeds trained on the
+same runtime stack (123 and 456). The means include archived seed 42.
 
-**Cluster update:** eight H100 GPUs are now accessible through approved host execution.
-The earlier sandbox could not see devices. Actual Qwen training and profiling
-results are recorded in [CLUSTER_RESULTS.md](docs/CLUSTER_RESULTS.md).
+| Evaluation | Seeds per model | Qwen | Scratch | Reference |
+|---|---:|---|---|---|
+| Nine held-out rules, K=0 → 4 | 3 | 1.1067 → 1.0990 | 1.1958 → 1.1344 | Material 1.0218 |
+| Exposed nine rules, K≤8 training, K=0 / 4 / 8 | 3 | 0.9634 / 0.8986 / 0.8939 | 0.9633 / 0.9093 / 0.9025 | R32 test |
+| Exposed rules, K=4 → 8 gain [95% interval] | 2 | 0.0052 [0.0028, 0.0077] | 0.0071 [0.0036, 0.0107] | Paired |
+| Same prompts with R256 labels, K=0 / 4 / 8 | 3 | 0.9507 / 0.8816 / 0.8763 | 0.9471 / 0.8955 / 0.8872 | Estimated entropy 0.7537 |
+| Unseen compositions, K≤8 training, K=0 / 4 / 8 | 1 | 1.0129 / 1.0048 / 1.0176 | 1.0253 / 0.9869 / 0.9915 | Material 1.1354 |
 
-## Paper and repository handoff
+Scratch's relevant-over-foreign gain on held-out rules fell from 0.02434 to
+0.00310 nats after diagnostic temperature fitting on separate labeled transfer
+validation data. Three-seed K≤4 frozen results, token-matched comparisons and
+composition replication remain open. The [paper artifact index](results/published/paper-closure/)
+lists the remaining release checks.
 
-- [Paper draft](docs_v2/PAPER_DRAFT.md), [full results](PROJECT_RESULTS.md), and [session writeup](SESSION_WRITEUP.md)
-- [Published paper artifacts and release status](results/published/paper-closure/)
-- [Figure inputs and outputs](figures/paper_closure/) and [reproduction guide](README_v2.md)
+## Repository map
 
-## Read before using results
+| Path | Contents |
+|---|---|
+| [chess_icl_v2/](chess_icl_v2/) | Variant simulator, data contracts, models, inference and scoring |
+| [scripts_v2/](scripts_v2/) · [tests_v2/](tests_v2/) | Data, training, evaluation, analysis and verification |
+| [docs_v2/](docs_v2/) · [figures/](figures/) · [tables/](tables/) | Paper draft, protocol, figures and tables |
+| [runs_v2/long_study/](runs_v2/long_study/) · [results/published/](results/published/) | Checkpoint selections, run records, audits and frozen score summaries |
+| [archive/](archive/) · [docs/](docs/) | Historical implementations, the one-demo study and development records |
 
-- [Completed exploratory study: methods, results and interpretation](docs/EXPLORATORY_STUDY.md)
-- [Actual cluster results](docs/CLUSTER_RESULTS.md)
-- [Artifact validity and superseded runs](docs/ARTIFACT_STATUS.md)
-- [Historical Stage0 results](archive/development_stage0/RESULTS.md)
-- [Exact rules and terminal conventions](docs/RULES.md)
-- [Every design decision and development incident](docs/DECISIONS.md)
-- [Data/model contracts and implementation map](docs/IMPLEMENTATION.md)
-- [Analysis plan and confirmatory protocol](docs/ANALYSIS_PLAN.md)
-- [Reproduction and cluster operations](docs/REPRODUCING.md)
-
-The study is exploratory and small. Its explicit exploratory seal preserves the
-negative scratch-pilot gate; simulator/data/R/hardware gates pass. The initial
-CPU-stage findings are retained separately. Final test inference uses individually
-scored unpadded episodes after the documented numerical audit; original padded
-reports are retained as diagnostics. Checkpoint selection was not repeated.
+The main comparison uses pretrained Qwen2.5-7B with LoRA and a separate
+494M Qwen2-style model trained from scratch. The smaller μP prototype powers the
+tiny reproduction.
 
 ## Install and verify
 
-```bash
-python3 -m venv .venv
+Use Python 3.10 or later. The archived long study ran on Python 3.12.7 with
+PyTorch 2.15.0+cu132 on an NVIDIA H100. Choose a PyTorch build for your platform.
+From the repository root:
+
+```sh
+python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest tests_v2 -q
 ```
 
-The pinned PyTorch wheel should match the cluster's CUDA runtime. Completed H100
-runs used torch 2.6.0+cu124; the earlier CPU stage used torch 2.6.0+cpu. Both package
-records are retained in the full artifact bundle and published environment record.
+Run the independent CPU smoke reproduction in a fresh destination. It builds a
+toy dataset, trains the tiny prototype, evaluates controls, and renders figures.
 
-## Generate, extend and inspect
-
-```bash
-python -m chess_icl_v2.cli generate \
-  --config configs/stage0_all_rules.json --output results/my_stage0.json
-python -m chess_icl_v2.cli extend --data results/my_stage0.json \
-  --max-plies 1280 --workers 2 --output results/my_extended.json
-python -m chess_icl_v2.cli tokens --data results/my_extended.json \
-  --tokenizer Qwen/Qwen2.5-7B-Instruct \
-  --revision a09a35458c702b33eeacc393d103063234e8bc28 \
-  --output results/my_tokens.json
+```sh
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python scripts_v2/run_tiny_repro.py \
+  --gpu -1 --data-dir results/tiny-data --runs-dir results/tiny-run
 ```
 
-Never turn unresolved outcomes into draws. A label is usable only when all R
-continuations terminate. `extend` replays the same streams and confirms their old
-prefixes, keeps the roots fixed, and preserves lineage. It does not sample until
-a convenient result appears.
+## Reproduce the experiments
 
-## CPU pilot and frozen controls
+Exact paper reproduction requires the archived admission manifests, source
+cohorts, and checkpoint weights. The commands below show the supported entry
+points. Use a separate run directory per architecture, curriculum, and seed.
+See the [long-study protocol](docs_v2/00_PROTOCOL_AND_DECISIONS.md), [saved training
+records](runs_v2/long_study/), and [Phase 2 batching measurements](runs_v2/long_study/SYSTEMS_REPORT.md)
+for the original settings.
 
-```bash
-python -m chess_icl_v2.cli train --data results/my_extended.json \
-  --config configs/v2_tiny_pilot.json --output results/my_tiny
-python -m chess_icl_v2.cli evaluate --data results/my_extended.json \
-  --checkpoint results/my_tiny/best.pt --k 0 1 --draws 5 \
-  --output results/my_tiny_validation.json
-python scripts/v2_baselines.py --data results/my_extended.json \
-  --evaluation results/my_tiny_validation.json \
-  --manifest results/my_tiny/manifest.json --output results/my_baselines.json
+```sh
+export PYTHONPATH=.
+DATA=results/reproduction
+python scripts_v2/build_long_study_data.py --mode freeze_snapshot \
+  --source-dir "$DATA/corpus" --output-dir "$DATA/corpus" --snapshot-dir "$DATA/snap_v3"
+python scripts_v2/build_long_study_data.py --mode r256_subset \
+  --source-dir "$DATA/snap_v3" --output-dir "$DATA/r256"
+python scripts_v2/build_compositional_long_study.py \
+  --snapshot "$DATA/snap_v3" --output "$DATA/compositions"
 ```
 
-The pilot config explicitly permits logged coverage exclusions. Main configs do
-not. No headline result should be computed by silently averaging different roots
-at different K values. Mismatch controls must fit and match demo token length to
-within 10%, or the root is excluded from the entire paired evaluation matrix.
+Choose `qwen` or `scratch` for ARCH and `familiar` or `all_rules` for
+EXPOSURE. Use the corresponding standard warmup weights. For offline Qwen
+loading, cache the pinned model revision referenced by the trainer and set
+`HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`.
 
-## H100 work
+```sh
+ARCH=qwen
+EXPOSURE=familiar
+RUN="$DATA/$ARCH-$EXPOSURE"
+python scripts_v2/train_long_study.py --arch "$ARCH" --phase warmup \
+  --exposure standard --seed 42 --max-steps 1000 \
+  --snapshot-dir "$DATA/snap_v3" --output-dir "$RUN/warmup"
+python scripts_v2/train_long_study.py --arch "$ARCH" --phase main \
+  --exposure "$EXPOSURE" --seed 42 --max-steps 10000 \
+  --snapshot-dir "$DATA/snap_v3" --output-dir "$RUN/main" \
+  --init-weights-dir "$RUN/warmup/best_weights" --k-values 0 1 2 4
+python scripts_v2/eval_long_study.py select-checkpoint --arch "$ARCH" \
+  --data-dir "$DATA/snap_v3" --checkpoints-dir "$RUN/main/candidates" \
+  --k-values 0 1 2 4 --output-manifest "$RUN/selection.json"
+python scripts_v2/eval_long_study.py evaluate --arch "$ARCH" \
+  --manifest "$RUN/selection.json" --data-dir "$DATA/snap_v3" \
+  --split test --output-file "$RUN/test.json"
+```
 
-Run `cluster/v2_qwen_profile.sh` first. Then use `cluster/v2_train.sh` with the
-`V2_DATA`, `V2_CONFIG`, `V2_OUTPUT`, `V2_WARMUP` and `V2_GATES` variables documented
-in [REPRODUCING.md](docs/REPRODUCING.md). Never overwrite scheduler-provided GPU
-visibility. Do not run the archived `archive/legacy_material_labels/cluster/run_all.sh` for v2.
+Evaluation uses canonical unpadded BF16 inference and reports matched foreign,
+inverted outcome and shuffled contexts. The numbered-shuffle runs and paired
+statistics are documented in the [Phase 1 audit](runs_v2/long_study/RIGOR_REPORT.md).
+The [artifact index](results/published/paper-closure/) documents the build command
+and local inputs needed for higher-rollout rescoring. Git includes code, compact
+results and audits. Raw data, model weights and per-root predictions require
+the research archive or generation.
 
-Research gates require simulator validation, complete labels, measured outcome
-signal, successful pilot comparisons, and GPU measurements. The gate command
-returns nonzero when requirements are missing. A saved test seal binds the exact
-dataset, checkpoint and analysis protocol; the evaluator rejects unsealed final
-test access. This is a procedural seal, not an encrypted data-access system.
+## Citation
+
+```bibtex
+@unpublished{chessVariantICL2026,
+  title = {Demonstrations, Rule Exposure, and Outcome Prediction in Chess Variants},
+  author = {AUTHOR LIST PENDING},
+  year = {2026},
+  note = {CS 182 research project}
+}
+```

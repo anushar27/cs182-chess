@@ -35,3 +35,6 @@ Their authoritative status and hashes are documented in
 [ARTIFACT_STATUS.md](../docs/ARTIFACT_STATUS.md) and completed snapshots in
 [results/published](../results/published/). Consult historical Git revisions when
 reproducing an archived script's original filesystem layout.
+
+Historical project status is recorded in the [session writeup](SESSION_WRITEUP.md).
+See the [root README](../README.md) for the active paper pipeline.

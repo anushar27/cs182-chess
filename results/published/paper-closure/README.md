@@ -17,19 +17,19 @@ mount are effectively full. No optional training was resumed for this upload.
 From the repo root, with dependencies installed:
 
 ```sh
-python scripts_v2/paper_closure_figures.py
+python scripts_v2/build_paper_closure.py
 ```
 
 The rescore requires the local prediction and label archives. From a checkout
-with access to them, run:
+with access to them, set RESEARCH_ARCHIVE to the archive directory and run:
 
 ```sh
 python -m scripts_v2.rescore_qwen_r256 \
   --snapshot data_v2_2026112501/snapshots/snap_v3 \
   --r256 data_v2_2026112501/r256_subset \
   --predictions runs_v2/long_study/eval/eval_test_k8_slot8.json \
-    /mnt/archive/cs182-chess-research/phase3/p0_qwen_k8_s123/test_eval.json \
-    /mnt/archive/cs182-chess-research/phase3/p0_qwen_k8_s456/test_eval.json
+    "$RESEARCH_ARCHIVE"/phase3/p0_qwen_k8_s123/test_eval.json \
+    "$RESEARCH_ARCHIVE"/phase3/p0_qwen_k8_s456/test_eval.json
 ```
 
 Large checkpoints, datasets and raw predictions stay in research storage.

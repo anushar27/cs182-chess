@@ -1,7 +1,9 @@
 # Paper Draft Sections: Introduction, Background, Related Work, Method Math & Hyperparameter Justification
 
+**Historical design draft.** The [current paper](PAPER_DRAFT.md) describes the completed 494M Scratch comparison. The compact-tokenizer μP plans below document the earlier prototype.
+
 **Target Venue Standard:** CS 182/282 NeurIPS-format Research Paper  
-**Scope:** Self-contained methodology and literature positioning for `chess_icl_v2`. Empirical protocol cells dependent on Stage 0 rollout profiling are marked `[TBD Stage 0]`.
+**Scope:** Self-contained methodology and literature positioning for `chess_icl_v2`. Empirical protocol cells dependent on Stage 0 rollout profiling are marked `pending in Stage 0`.
 
 ---
 
@@ -110,14 +112,14 @@ Because multiple query roots $s_q$ can be sampled from the same underlying sourc
 
 | Component | Parameter | Chosen Value / Options | Justification |
 |---|---|---|---|
-| **Rollout Protocol** | Policy $\pi$ | `[TBD Stage 0]` (candidate: `uniform_legal_v1`, `terminal_aware_v1`, `search_d1_v1`) | Selected in Stage 0 to maximize outcome-distribution diversity without degenerate draw saturation at tractable CPU cost. |
-| **Rollout Protocol** | Horizon $H$ & Rollouts $R$ | $H = 320$ plies, $R = \text{[TBD Stage 0]}$ | $H=320$ bounds endgame cost; $R$ balances empirical label variance ($\propto 1/R$) against generation budget. |
+| **Rollout Protocol** | Policy $\pi$ | `pending in Stage 0` (candidate: `uniform_legal_v1`, `terminal_aware_v1`, `search_d1_v1`) | Selected in Stage 0 to maximize outcome-distribution diversity without degenerate draw saturation at tractable CPU cost. |
+| **Rollout Protocol** | Horizon $H$ & Rollouts $R$ | $H = 320$ plies, $R = \text{pending in Stage 0}$ | $H=320$ bounds endgame cost; $R$ balances empirical label variance ($\propto 1/R$) against generation budget. |
 | **Eval Protocol** | Context sizes $K$ | $K \in \{0, 1, 2, 4, 8, 16\}$ | Spans zero-shot baseline ($K=0$) through multi-game rule disambiguation ($K=16$) within 8k/32k context windows. |
 | **Eval Protocol** | Demo draws & Bootstrap | $5$ demo draws/$K$, $B = 1{,}000$ cluster bootstrap | Averages out demonstration draw luck; $B=1{,}000$ yields stable $95\%$ CIs clustered by `source_game_id`. |
 | **Equal-Mat Slice** | Material threshold | $|\Delta M_{\text{White}}| \le 2$ | Isolates positions where static piece-count heuristics are uninformative, forcing reliance on variant rules. |
 | **Track 1 (Qwen)** | Base model | `Qwen/Qwen2.5-7B-Instruct` (BF16, rev `a09a3545...`) | Locally cached, $32\text{k}$ native context window, strong sequence priors, fits comfortably on 1x H100 (`29.6 GB` at `seq_len=24576`). |
 | **Track 1 (Qwen)** | LoRA config | `r=16, lora_alpha=32`, all 28 blocks (`q/k/v/o/gate/up/down`) (`handoff` mode: `r=8`, last 4 blocks) | Standard high-capacity adaptation of attention + MLP projections with $<0.6\%$ trainable parameters. |
-| **Track 1 (Qwen)** | Move notation | `[TBD Stage 0]` (`UCI` vs `SAN`) | Chosen in Stage 0 by comparing tokenized game length and token regularity under Qwen BPE. |
+| **Track 1 (Qwen)** | Move notation | `pending in Stage 0` (`UCI` vs `SAN`) | Chosen in Stage 0 by comparing tokenized game length and token regularity under Qwen BPE. |
 | **Track 2 (From-Scratch)** | Model ladder | `TINY` (1.40M, $d=128, L=4$), `SMALL` (7.52M, $d=256, L=8$), `MEDIUM` (23.10M, $d=384, L=12$), `LARGE` (206.36M, $d=1024, L=16$) | Spans $>140\times$ parameter range cleanly with $d_{\text{head}} \in \{32, 48, 64\}$ (even for RoPE). |
 | **Track 2 (From-Scratch)** | $\mu$P & RoPE | $d_{\text{base}}=128$, $d_{\text{base,head}}=32$, $\theta=10{,}000$, `max_seq_len=8192` | Verified $O(1)$ 1-step logit updates (`0.7912`–`0.8164`) across $8\times$ width expansion; fits $K=16$ full games. |
-| **Track 2 (From-Scratch)** | Optimizer & Schedule | AdamW (`wd=0.01`, grad clip `1.0`), linear warmup + cosine decay (`0.1` floor), $\eta_{\text{base}} = \text{[TBD Stage 0]}$ | Standard stable transformer optimization with $\mu$P $\eta_{\text{base}}/r$ hidden-layer scaling. |
+| **Track 2 (From-Scratch)** | Optimizer & Schedule | AdamW (`wd=0.01`, grad clip `1.0`), linear warmup + cosine decay (`0.1` floor), $\eta_{\text{base}} = \text{pending in Stage 0}$ | Standard stable transformer optimization with $\mu$P $\eta_{\text{base}}/r$ hidden-layer scaling. |

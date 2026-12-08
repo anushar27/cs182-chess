@@ -1,0 +1,20 @@
+{
+  "device": "cuda:0",
+  "variants": [
+    "standard",
+    "diagonal_rook",
+    "short_knight"
+  ],
+  "timings_sec": {
+    "data_gen_sec": 4.619,
+    "train_warmup_sec": 4.936,
+    "train_continue_sec": 0.44,
+    "eval_track2_sec": 3.443,
+    "run_baselines_sec": 0.949,
+    "make_paper_figures_sec": 5.587,
+    "total_sec": 22.538
+  },
+  "data_dir": "/data/backups/rganapa/Sebastian/cs182-chess/data_v2_tiny",
+  "runs_dir": "/data/backups/rganapa/Sebastian/cs182-chess/runs_v2_tiny",
+  "paper_figures_dir": "/data/backups/rganapa/Sebastian/cs182-chess/runs_v2_tiny/paper_figures"
+}

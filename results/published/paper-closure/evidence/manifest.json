@@ -1,0 +1,78 @@
+{
+  "data_v2_2026112501/r256_subset/r256_subset_manifest_eval.json": {
+    "bytes": 39429,
+    "sha256": "424edd609445c2f60274f444363bf15da3ae06946c7b48e49f38240eb24eb99d"
+  },
+  "data_v2_2026112501/snapshots/snap_v3/dataset_audit.json": {
+    "bytes": 26866,
+    "sha256": "970a880a429b3063ae688da12916a61233de8beec5e8f615e62aabbb08647799"
+  },
+  "results/long-study-phase3/scratch_k8_r256_same_prompts.csv": {
+    "bytes": 39837,
+    "sha256": "7bcd230455342dbe0e83c979004463c85678f04dfcb80c251c9d9b2121c3328d"
+  },
+  "results/long-study-rigor/calibration_by_rule.csv": {
+    "bytes": 70947,
+    "sha256": "6c0c109a47eeb68fd7761d94980f5d44eb2bb8c358a83b2a5ad24a28752ab541"
+  },
+  "results/long-study-rigor/calibration_macro.csv": {
+    "bytes": 2349,
+    "sha256": "3496e484eef4e5730edd34893a345ce7fc6e60b334f2c12a6aea99b712b9a415"
+  },
+  "results/long-study-rigor/calibration_paired.csv": {
+    "bytes": 74498,
+    "sha256": "a72adc3b0c6d0039ed1d37691a6c2685b3f6baa6fb3b4f8076daed5446f6be86"
+  },
+  "results/long-study-rigor/calibration_val_slot3.json": {
+    "bytes": 1473882,
+    "sha256": "89ee76c62e09be9767d1839cb56f7d5e6d32590b81a5a79630a2e9aaae69d59c"
+  },
+  "results/long-study-rigor/calibration_val_slot4.json": {
+    "bytes": 1474111,
+    "sha256": "206e7b2aaad55d69c70eca9fdf5e63c4f6ea9321ad8fd615826adf37bc39d1f4"
+  },
+  "results/long-study-rigor/calibration_val_slot5.json": {
+    "bytes": 1474205,
+    "sha256": "88678f4f27b892e020df75858b885586ade118fdb69e4396947214dea3e91a08"
+  },
+  "results/long-study-rigor/checkpoint_inventory.csv": {
+    "bytes": 14647,
+    "sha256": "de9f10d362d9183c6639d8e445d679b1611155a6e7052ae9956ea7dc13252cd9"
+  },
+  "results/long-study-rigor/entropy_excess_nll.csv": {
+    "bytes": 221157,
+    "sha256": "53c7f0ab5a67a4f60b252e9df6a4d76b7404dcce36a5be8e11b02d512856b5cf"
+  },
+  "results/long-study-rigor/format_contrasts.csv": {
+    "bytes": 115246,
+    "sha256": "70e2f06e93677ff731a80171d20b07ce88d33dc1f0eb90dd34d3162983405bf7"
+  },
+  "results/long-study-rigor/heldout_rule_effects.svg": {
+    "bytes": 91914,
+    "sha256": "6e2f6fa716de4eade564dcc0c05403097764501967e2b5fef5230ea31e2db182"
+  },
+  "results/long-study-rigor/identifiability_metadata.json": {
+    "bytes": 19966,
+    "sha256": "6ff630c4391106a172a71dacce931f6a16aa9b92405a129eff64a3b7d528b1e1"
+  },
+  "results/long-study-rigor/identifiability_model_rule_gains.csv": {
+    "bytes": 20435,
+    "sha256": "53dee719cab7f4bc28fd52edba4e46607068e60f91b1080ccbc86391e8286e08"
+  },
+  "results/long-study-rigor/identifiability_model_strata.csv": {
+    "bytes": 7872,
+    "sha256": "ec43dfe4d9c10b7b35d253851ff8ff1257cfa8fe94dcf329ed4b8dad8e1fb8ad"
+  },
+  "results/long-study-rigor/identifiability_rules.csv": {
+    "bytes": 3637,
+    "sha256": "23873b21e9ee0f19db77fbe812c567801344fc22bf601921040429456597d96d"
+  },
+  "results/long-study-rigor/paired_analysis_manifest.json": {
+    "bytes": 2543,
+    "sha256": "79dc79af3c2ad1c1d19cd519fc5e46de39cd2abe51a93d140ab54c10b2a93c5e"
+  },
+  "runs_v2_tiny/repro_manifest.json": {
+    "bytes": 583,
+    "sha256": "41921c53659d6429b0dc979121b9e42281ddd980b755a079843c37487582b291"
+  }
+}

@@ -31,7 +31,7 @@ The benchmark uses real snap_v3 episodes under all-rule exposure and compares th
 | K≤8 repeat | Qwen | 1 × 8 | 7,796 | 1.000× | 18.94 | 0.0% |
 | K≤8 repeat | Qwen | 2 × 4 | 7,438 | 0.954× | 23.21 | 25.6% |
 
-[Qwen K≤4](../../results/long-study-phase2/benchmark-k4/qwen/benchmark.json) · [Scratch K≤4](../../results/long-study-phase2/benchmark-k4/scratch/benchmark.json) · [Qwen K≤8](../../results/long-study-phase2/benchmark/qwen/benchmark.json) · [Scratch K≤8](../../results/long-study-phase2/benchmark/scratch/benchmark.json) · [Qwen K≤8 repeat](../../results/long-study-phase2/benchmark-k8-qwen-pairs/qwen/benchmark.json)
+Qwen K≤4 (research storage: `results/long-study-phase2/benchmark-k4/qwen/benchmark.json`) · Scratch K≤4 (research storage: `results/long-study-phase2/benchmark-k4/scratch/benchmark.json`) · Qwen K≤8 (research storage: `results/long-study-phase2/benchmark/qwen/benchmark.json`) · Scratch K≤8 (research storage: `results/long-study-phase2/benchmark/scratch/benchmark.json`) · Qwen K≤8 repeat (research storage: `results/long-study-phase2/benchmark-k8-qwen-pairs/qwen/benchmark.json`)
 
 ## Batch layout for the next wave
 

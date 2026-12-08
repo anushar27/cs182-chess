@@ -3,11 +3,6 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
-.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.DS_Store
 /build/
 *.egg-info/
 /work/
@@ -19,7 +14,7 @@ __pycache__/
 data/*
 !data/.gitkeep
 data_large/
-data_v2_*/
+/data_v2_*/
 runs/*
 !runs/.gitkeep
 !runs/analysis/
@@ -33,6 +28,23 @@ runs_v2/**/*.safetensors
 runs_v2/**/*.bin
 runs_v2/long_study/eval/eval_test_slot*.json
 runs_v2/long_study/eval/eval_test_k*.json
-runs_v2_tiny/
+/runs_v2_tiny/
 mplconfig_chess_v2/
 pytest-of-rganapa/
+# Local environments, training output, and credentials
+wandb/
+*.log
+*.tmp
+.ipynb_checkpoints/
+.env
+.env.*
+!.env.example
+/data_*/
+/torchinductor_*/
+/.scratch/
+*.ckpt
+*.pth
+*.safetensors
+*.pt
+adapter_model.bin
+heartbeat.json
