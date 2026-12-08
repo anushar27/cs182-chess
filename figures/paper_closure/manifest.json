@@ -1,0 +1,54 @@
+{
+  "inputs_sha256": {
+    "figures/paper_closure/frozen_macro_scores.json": "bbd7b228cb554d177eec2a67b89a4e8964827c7f23d8351ade37405be500d50f"
+  },
+  "original_sources": {
+    "qwen": {
+      "archive_relative_path": "phase3/aggregate_qwen_k8_3seeds.json",
+      "group": "heldout_transfer",
+      "sha256": "f707813f5ede258a9b29db9e9b18b22bd63cb610b877330da532e1e41765d499"
+    },
+    "scratch": {
+      "archive_relative_path": "phase3/aggregate_scratch_k8_3seeds.json",
+      "group": "heldout_transfer",
+      "sha256": "92239e78772a48375b8a49b45310c14f348bc6381f1ea9401a112cfe4a6a05b6"
+    },
+    "slot6": {
+      "archive_relative_path": "phase5/scores/slot6.json",
+      "group": "compositional_transfer",
+      "sha256": "34ca334863b2f50d35ffd0bc04aebbe78971f9d7c55ec931b1ee1202660b933f"
+    },
+    "slot7": {
+      "archive_relative_path": "phase5/scores/slot7.json",
+      "group": "compositional_transfer",
+      "sha256": "4093a2d850d3ab3ec05206d9003558f3d87795ed8a73ae349d667503106e82cd"
+    },
+    "slot8": {
+      "archive_relative_path": "phase5/scores/slot8.json",
+      "group": "compositional_transfer",
+      "sha256": "217d58567b19435b2db1d6d89f98202241a874d2991a11f9d3c7a50d769eb829"
+    },
+    "slot9": {
+      "archive_relative_path": "phase5/scores/slot9.json",
+      "group": "compositional_transfer",
+      "sha256": "c1bf2c9cf85b5c65ee92398cf3a1eea2e08c42e778292856412defab7bc536ad"
+    }
+  },
+  "outputs": [
+    "fig3_exposure_controls.pdf",
+    "fig5_compositions.pdf"
+  ],
+  "pending": {
+    "fig1": "benchmark schematic",
+    "fig2": "held-out transfer and calibration",
+    "fig4": "token-matched evaluations",
+    "fig6": "causal ablation or K=1 pilot",
+    "tables_1_to_4": "assemble after final results freeze",
+    "composition_replication": "seeds 123 and 456",
+    "numbered_shuffle_three_seed": "available format audit is one seed per slot"
+  },
+  "notes": [
+    "Figure 3 shows R32 scores; the R256 entropy floor is intentionally omitted because the cohorts and targets differ.",
+    "Material reference is recovered from the saved paired Material minus model NLL and clean model NLL."
+  ]
+}

@@ -28,6 +28,12 @@ and old accuracy numbers are not evidence for this experiment.
 The earlier sandbox could not see devices. Actual Qwen training and profiling
 results are recorded in [CLUSTER_RESULTS.md](docs/CLUSTER_RESULTS.md).
 
+## Paper and repository handoff
+
+- [Paper draft](docs_v2/PAPER_DRAFT.md), [full results](PROJECT_RESULTS.md), and [session writeup](SESSION_WRITEUP.md)
+- [Published paper artifacts and release status](results/published/paper-closure/)
+- [Figure inputs and outputs](figures/paper_closure/) and [reproduction guide](README_v2.md)
+
 ## Read before using results
 
 - [Completed exploratory study: methods, results and interpretation](docs/EXPLORATORY_STUDY.md)
@@ -51,10 +57,8 @@ reports are retained as diagnostics. Checkpoint selection was not repeated.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e '.[train,test]'
-pip install pyffish==0.0.91
-pytest tests/test_v2*.py -q
-python -m chess_icl_v2.cli audit --output results/my_audit.json
+pip install -r requirements.txt
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest tests_v2 -q
 ```
 
 The pinned PyTorch wheel should match the cluster's CUDA runtime. Completed H100

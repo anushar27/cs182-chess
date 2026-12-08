@@ -761,7 +761,7 @@ class QwenICLClassifier(nn.Module):
         """Deterministically save the LoRA adapter and 3-way classification head."""
         out_dir = Path(save_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
-        self.backbone.save_pretrained(str(out_dir))
+        self.backbone.save_pretrained(str(out_dir), safe_serialization=True)
         head_payload = {
             "head_state_dict": {
                 k: v.detach().cpu() for k, v in self.classifier.state_dict().items()

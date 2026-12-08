@@ -21,11 +21,10 @@ All v2 tests and reproduction runs were verified on:
 | `matplotlib` | `3.11.2` |
 | `pytest` | `9.2.0` |
 
-Install base dependencies (plus `transformers`, `peft`, `accelerate`, `safetensors` for Track 1 Qwen experiments):
+From the repository root, install the dependencies. For GPU work, select the PyTorch build that matches your CUDA environment.
 
 ```bash
 pip install -r requirements.txt
-pip install transformers peft accelerate safetensors pytest
 ```
 
 For Track 1 offline loading of the pinned `Qwen/Qwen2.5-7B-Instruct` revision (`a09a35458c702b33eeacc393d103063234e8bc28`), ensure the snapshot is cached locally and export:

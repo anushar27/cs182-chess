@@ -1,0 +1,451 @@
+{
+  "data": {
+    "qwen": {
+      "summary": {
+        "common_cohort": {
+          "heldout_transfer": {
+            "clean": {
+              "0": {
+                "nll": {
+                  "macro_mean": 0.9633598715289544
+                }
+              },
+              "4": {
+                "nll": {
+                  "macro_mean": 0.8986189105982483
+                }
+              },
+              "8": {
+                "nll": {
+                  "macro_mean": 0.893895672920277
+                }
+              }
+            },
+            "controls": {
+              "corrupted_outcomes": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 0.8985837887106515
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.8938793377208292
+                  }
+                }
+              },
+              "corrupted_trajectories": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 0.9709861904463811
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.9897409275483403
+                  }
+                }
+              },
+              "token_matched_foreign": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0042009096239302
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.9964053982225141
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scratch": {
+      "summary": {
+        "common_cohort": {
+          "heldout_transfer": {
+            "clean": {
+              "0": {
+                "nll": {
+                  "macro_mean": 0.963263869563359
+                }
+              },
+              "4": {
+                "nll": {
+                  "macro_mean": 0.9093145235184232
+                }
+              },
+              "8": {
+                "nll": {
+                  "macro_mean": 0.9024583901580251
+                }
+              }
+            },
+            "controls": {
+              "corrupted_outcomes": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 0.909327755310842
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.9024472949255775
+                  }
+                }
+              },
+              "corrupted_trajectories": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 0.917295887639319
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.9108103491882171
+                  }
+                }
+              },
+              "token_matched_foreign": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0082425203265866
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.9938805960822898
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "slot6": {
+      "material_comparison": {
+        "paired_nll_gain": {
+          "clean": {
+            "0": {
+              "macro_mean": 0.10897017743456157
+            }
+          }
+        }
+      },
+      "summary": {
+        "common_cohort": {
+          "compositional_transfer": {
+            "clean": {
+              "0": {
+                "nll": {
+                  "macro_mean": 1.0264486336573044
+                }
+              },
+              "4": {
+                "nll": {
+                  "macro_mean": 1.0103753064538312
+                }
+              },
+              "8": {
+                "nll": {
+                  "macro_mean": 1.0299959838871602
+                }
+              }
+            },
+            "controls": {
+              "corrupted_outcomes": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0095478047469935
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 1.030315623525836
+                  }
+                }
+              },
+              "corrupted_trajectories": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0208522834925113
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 1.0555055749326814
+                  }
+                }
+              },
+              "token_matched_foreign": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0659578170569797
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 1.111101384608849
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "slot7": {
+      "material_comparison": {
+        "paired_nll_gain": {
+          "clean": {
+            "0": {
+              "macro_mean": 0.08970356760267846
+            }
+          }
+        }
+      },
+      "summary": {
+        "common_cohort": {
+          "compositional_transfer": {
+            "clean": {
+              "0": {
+                "nll": {
+                  "macro_mean": 1.0457152434891874
+                }
+              },
+              "4": {
+                "nll": {
+                  "macro_mean": 0.9790498557211778
+                }
+              },
+              "8": {
+                "nll": {
+                  "macro_mean": 0.9874391600232317
+                }
+              }
+            },
+            "controls": {
+              "corrupted_outcomes": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 0.9790194512413902
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.9874609329475095
+                  }
+                }
+              },
+              "corrupted_trajectories": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 0.9792248638531231
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.9865451850501598
+                  }
+                }
+              },
+              "token_matched_foreign": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0802456859899119
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 1.0679825189078704
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "slot8": {
+      "material_comparison": {
+        "paired_nll_gain": {
+          "clean": {
+            "0": {
+              "macro_mean": 0.12247541667376215
+            }
+          }
+        }
+      },
+      "summary": {
+        "common_cohort": {
+          "compositional_transfer": {
+            "clean": {
+              "0": {
+                "nll": {
+                  "macro_mean": 1.0129433944181037
+                }
+              },
+              "4": {
+                "nll": {
+                  "macro_mean": 1.0047679449772946
+                }
+              },
+              "8": {
+                "nll": {
+                  "macro_mean": 1.0176044411868659
+                }
+              }
+            },
+            "controls": {
+              "corrupted_outcomes": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0043384693603599
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 1.017946890300852
+                  }
+                }
+              },
+              "corrupted_trajectories": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0491941033901344
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 1.0801379067124406
+                  }
+                }
+              },
+              "token_matched_foreign": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0585384683208543
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 1.0870168335711456
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "slot9": {
+      "material_comparison": {
+        "paired_nll_gain": {
+          "clean": {
+            "0": {
+              "macro_mean": 0.11009838085006478
+            }
+          }
+        }
+      },
+      "summary": {
+        "common_cohort": {
+          "compositional_transfer": {
+            "clean": {
+              "0": {
+                "nll": {
+                  "macro_mean": 1.0253204302418009
+                }
+              },
+              "4": {
+                "nll": {
+                  "macro_mean": 0.986917620083751
+                }
+              },
+              "8": {
+                "nll": {
+                  "macro_mean": 0.9914992741880914
+                }
+              }
+            },
+            "controls": {
+              "corrupted_outcomes": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 0.9868450334986291
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.991519003765661
+                  }
+                }
+              },
+              "corrupted_trajectories": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 0.9874779067511051
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 0.9910433605232568
+                  }
+                }
+              },
+              "token_matched_foreign": {
+                "4": {
+                  "nll": {
+                    "macro_mean": 1.0854705199884298
+                  }
+                },
+                "8": {
+                  "nll": {
+                    "macro_mean": 1.0786800243767554
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "description": "Extracted macro NLL values from archived frozen scoring outputs. Full archived files retain per-rule scores and uncertainty.",
+  "sources": {
+    "qwen": {
+      "archive_relative_path": "phase3/aggregate_qwen_k8_3seeds.json",
+      "group": "heldout_transfer",
+      "sha256": "f707813f5ede258a9b29db9e9b18b22bd63cb610b877330da532e1e41765d499"
+    },
+    "scratch": {
+      "archive_relative_path": "phase3/aggregate_scratch_k8_3seeds.json",
+      "group": "heldout_transfer",
+      "sha256": "92239e78772a48375b8a49b45310c14f348bc6381f1ea9401a112cfe4a6a05b6"
+    },
+    "slot6": {
+      "archive_relative_path": "phase5/scores/slot6.json",
+      "group": "compositional_transfer",
+      "sha256": "34ca334863b2f50d35ffd0bc04aebbe78971f9d7c55ec931b1ee1202660b933f"
+    },
+    "slot7": {
+      "archive_relative_path": "phase5/scores/slot7.json",
+      "group": "compositional_transfer",
+      "sha256": "4093a2d850d3ab3ec05206d9003558f3d87795ed8a73ae349d667503106e82cd"
+    },
+    "slot8": {
+      "archive_relative_path": "phase5/scores/slot8.json",
+      "group": "compositional_transfer",
+      "sha256": "217d58567b19435b2db1d6d89f98202241a874d2991a11f9d3c7a50d769eb829"
+    },
+    "slot9": {
+      "archive_relative_path": "phase5/scores/slot9.json",
+      "group": "compositional_transfer",
+      "sha256": "c1bf2c9cf85b5c65ee92398cf3a1eea2e08c42e778292856412defab7bc536ad"
+    }
+  }
+}
