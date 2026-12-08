@@ -6,7 +6,10 @@ Relevant demonstrations improve predictions after rule exposure. On nine rules
 held out from training, the Material baseline still leads both four-rule models.
 
 [Paper draft](docs_v2/PAPER_DRAFT.md) · [Full results and presentation](PROJECT_RESULTS.md) ·
-[Statistical audit](runs_v2/long_study/RIGOR_REPORT.md) · [Published paper artifacts](results/published/paper-closure/) · [Release audit](docs/PAPER_RELEASE_AUDIT.md)
+[Published artifacts](results/published/paper-closure/)
+
+[Quickstart](#quickstart) · [Rebuild figures and tables](#rebuild-figures-and-tables) ·
+[Full experiment workflow](#reproduce-the-experiments) · [Release audit](docs/PAPER_RELEASE_AUDIT.md)
 
 ## Results
 
@@ -42,7 +45,7 @@ The main comparison uses pretrained Qwen2.5-7B with LoRA and a separate
 494M Qwen2-style model trained from scratch. The smaller μP prototype powers the
 tiny reproduction.
 
-## Install and verify
+## Quickstart
 
 Use Python 3.10 or later. The archived long study ran on Python 3.12.7 with
 PyTorch 2.15.0+cu132 on an NVIDIA H100. Choose a PyTorch build for your platform.
@@ -52,7 +55,6 @@ From the repository root:
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest tests_v2 -q
 ```
 
 Run the independent CPU smoke reproduction in a fresh destination. It builds a
@@ -62,6 +64,25 @@ toy dataset, trains the tiny prototype, evaluates controls, and renders figures.
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python scripts_v2/run_tiny_repro.py \
   --gpu -1 --data-dir results/tiny-data --runs-dir results/tiny-run
 ```
+
+Run the full verification suite with:
+
+```sh
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest tests_v2 -q
+```
+
+## Rebuild figures and tables
+
+Run from the repository root after installation:
+
+```sh
+python scripts_v2/build_paper_closure.py
+```
+
+This builds the exposed-rule and composition figures and their CSV tables in
+`build/paper_closure/` using the frozen inputs committed to Git. The
+[artifact index](results/published/paper-closure/) lists the source files and the
+archive inputs for higher-rollout rescoring.
 
 ## Reproduce the experiments
 
@@ -110,9 +131,7 @@ python scripts_v2/eval_long_study.py evaluate --arch "$ARCH" \
 Evaluation uses canonical unpadded BF16 inference and reports matched foreign,
 inverted outcome and shuffled contexts. The numbered-shuffle runs and paired
 statistics are documented in the [Phase 1 audit](runs_v2/long_study/RIGOR_REPORT.md).
-The [artifact index](results/published/paper-closure/) documents the build command
-and local inputs needed for higher-rollout rescoring. Git includes code, compact
-results and audits. Raw data, model weights and per-root predictions require
+Git includes code, compact results and audits. Raw data, model weights and per-root predictions require
 the research archive or generation.
 
 ## Citation
