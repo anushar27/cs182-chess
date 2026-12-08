@@ -1,6 +1,8 @@
 # Demonstrations, Rule Exposure, and Outcome Prediction in Chess Variants
 
-![Ivory knight and copper rook on a dark chessboard, with teal paths illustrating different movement patterns.](figures/readme/chess-cover.webp)
+![Four chess games lined up after move 18, with the last move highlighted: Standard, Diagonal Rook, Short Knight, and Antichess.](figures/readme/game-lineup.webp)
+
+*Four recorded simulator games after move 18. Gold squares mark the last move. [Game sources](figures/readme/README.md#game-lineup)*
 
 Can example games improve win/draw/loss predictions when the rules are hidden?
 We measure predictions against empirical simulator rollouts under a fixed policy.

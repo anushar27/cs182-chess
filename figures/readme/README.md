@@ -1,12 +1,23 @@
 # README visuals
 
-- [Chess cover](chess-cover.webp) is an editorial illustration made with the
-  built-in image generation tool and exported as WebP for the GitHub README.
-  It illustrates movement patterns in the abstract.
-- [Rule exposure](exposure.png) and [unseen compositions](compositions.png)
-  are 120 dpi renders of the published vector figures. Rebuild the PDFs with
-  `python scripts_v2/build_paper_closure.py` from the repository root.
+## Game lineup
 
-## Cover prompt
+[Four recorded games](game-lineup.webp) come from the tracked
+[Stage 0 simulator rollouts](../../runs_v2/stage0/sample_games.jsonl).
+Each board shows the state after 36 half moves under `terminal_aware_v1`.
+The project simulator replayed the recorded UCI moves and checked legality on
+each turn. The boards use python-chess piece drawings, with the last move
+highlighted in gold.
 
-> Create a landscape editorial cover image for an academic GitHub README about hidden rules in chess variants. A low, slightly elevated camera looks over a midnight-blue and pale ivory chessboard. In the center, an ivory knight and a brushed copper rook cast branching translucent teal move trails over the grid, with a restrained amber accent. Refined physical materials and sharp shapes, dark navy backdrop, cohesive photographic studio lighting, subtle grid motif. Place the important pieces and trails along the middle horizontal band so a panoramic 2.6:1 crop works. Chess-inspired illustration rather than a literal game position. No text, letters, numbers, logos, borders, or labels.
+| Game | Seed | Last move (UCI) |
+|---|---:|---|
+| Standard | 2026000 | `h5g4` |
+| Diagonal Rook | 2026100 | `d7b5` |
+| Short Knight | 2026500 | `a7b8` |
+| Antichess | 2027300 | `a1b1` |
+
+## Experiment plots
+
+[Rule exposure](exposure.png) and [unseen compositions](compositions.png)
+are 120 dpi renders of the published vector figures. Rebuild the PDFs with
+`python scripts_v2/build_paper_closure.py` from the repository root.
