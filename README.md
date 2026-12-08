@@ -1,5 +1,7 @@
 # Demonstrations, Rule Exposure, and Outcome Prediction in Chess Variants
 
+![Ivory knight and copper rook on a dark chessboard, with teal paths illustrating different movement patterns.](figures/readme/chess-cover.webp)
+
 Can example games improve win/draw/loss predictions when the rules are hidden?
 We measure predictions against empirical simulator rollouts under a fixed policy.
 Relevant demonstrations improve predictions after rule exposure. On nine rules
@@ -12,6 +14,12 @@ held out from training, the Material baseline still leads both four-rule models.
 [Full experiment workflow](#reproduce-the-experiments) · [Release audit](docs/PAPER_RELEASE_AUDIT.md)
 
 ## Results
+
+### Relevant games help after rule exposure
+
+![Qwen and Scratch loss versus demonstration count. Relevant games lower loss for both models. Foreign games score worse, and shuffling moves hurts Qwen more than Scratch.](figures/readme/exposure.png)
+
+*Three seeds per architecture on nine rules seen during training. Both models improve most from zero to four relevant games. [Vector figure](figures/paper_closure/fig3_exposure_controls.pdf)*
 
 Lower rule-macro negative log-likelihood (NLL) is better. Gains are NLL reductions.
 The paired intervals shown for K≤8 training use the two seeds trained on the
@@ -30,6 +38,15 @@ Scratch's relevant-over-foreign gain on held-out rules fell from 0.02434 to
 validation data. Three-seed K≤4 frozen results, token-matched comparisons and
 composition replication remain open. The [paper artifact index](results/published/paper-closure/)
 lists the remaining release checks.
+
+<details>
+<summary>See how the models score on unseen rule combinations</summary>
+
+![Clean and foreign context scores for Qwen and Scratch on unseen rule combinations. Clean loss is lowest at four demos for all four model slots.](figures/readme/compositions.png)
+
+*One seed per slot, across three rule combinations. All four slots score best at four relevant games. [Vector figure](figures/paper_closure/fig5_compositions.pdf)*
+
+</details>
 
 ## Repository map
 
